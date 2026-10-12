@@ -24,7 +24,6 @@ npm run format    # format
 
 ## To implement
 
-Add git commit history for ongoing projects.
 Test and see Speech viewer, screen reader accessibility, prefers-reduced-motion, keyboard only use, website on phone (mainly overall content fit), zoom (200%) and high contrast with forced-colors as true.
 
 ## Notes

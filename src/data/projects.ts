@@ -5,7 +5,7 @@
 
 export type ArchiveCategoryId = "university" | "personal";
 
-export type ArchiveCategory = {
+type ArchiveCategory = {
 	id: ArchiveCategoryId; // used in the URL: #/archived/<id>
 	title: string;
 	description: string;
@@ -29,7 +29,7 @@ export const archiveCategories: ArchiveCategory[] = [
 ];
 
 // Everything shown when the visitor presses "Show details". Every part is optional.
-export type ProjectDetails = {
+type ProjectDetails = {
 	about?: string; // a longer description; \n starts a new line
 	highlights?: string[]; // shown as "What I did"
 	facts?: { label: string; value: string }[];
@@ -43,6 +43,9 @@ type ProjectInfo = {
 	repoUrl?: string;
 	year?: number;
 	tags?: string[];
+	// true for this site itself: its page lists the latest commits in place of
+	// "Work in progress" (needs repoUrl)
+	thisSite?: boolean;
 	details?: ProjectDetails; // without it, the card has no "Show details" button
 };
 
@@ -56,11 +59,12 @@ export const projects: Project[] = [
 		id: "personal-website",
 		title: "Personal Website",
 		description:
-			"The site you're on now: a portfolio built with React and TypeScript, published on GitHub Pages.\nIt keeps growing with new pages and projects.",
+			"The site you're on now: a portfolio built with React and TypeScript, published on GitHub Pages.",
 		status: "ongoing",
 		repoUrl: "https://github.com/Pereira3/pereira3.github.io",
 		year: 2026,
 		tags: ["React", "TypeScript", "Vite", "GitHub Pages"],
+		thisSite: true,
 	},
 	{
 		id: "ep-management",

@@ -1,13 +1,15 @@
 import { useParams } from "react-router";
 import { FaGithub } from "react-icons/fa6";
 import { projects } from "@/data/projects";
+import { CommitHistory } from "@/components/CommitHistory/CommitHistory";
 import { NotFound } from "@/pages/NotFound/NotFound";
 import { pageTitle } from "@/utils/pageTitle";
 import page from "@/styles/Page.module.css";
 import styles from "@/pages/ProjectPage/ProjectPage.module.css";
 
-// The page of an ongoing project: its title and description, a "Work in progress"
-// message, and a link to its code when it has one.
+// The page of an ongoing project: its title and description, then this site's latest
+// commits on its own page or a "Work in progress" message, and a link to its code
+// when it has one.
 export function ProjectPage() {
 	const { projectId } = useParams();
 	const project = projects.find(
@@ -25,7 +27,13 @@ export function ProjectPage() {
 				<p className={page.lead}>{project.description}</p>
 			)}
 
-			<p className={styles.status}>Work in progress. Check back soon.</p>
+			{project.thisSite && project.repoUrl ? (
+				<CommitHistory repoUrl={project.repoUrl} />
+			) : (
+				<p className={styles.status}>
+					Work in progress. Check back soon.
+				</p>
+			)}
 
 			{project.repoUrl && (
 				<a
