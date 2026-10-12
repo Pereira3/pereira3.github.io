@@ -23,7 +23,7 @@ type WelcomeScreenProps = {
 };
 
 // Shown on top of the site each time a visitor arrives: a glow spreads from the top left
-// corner to the bottom right one while "Welcome" fills in white, it holds for a second,
+// corner to the bottom right one while "Welcome" fills in, it holds for a second,
 // then everything fades away to reveal the page underneath.
 export function WelcomeScreen({ children }: WelcomeScreenProps) {
 	const [welcoming, setWelcoming] = useState(justArrived);

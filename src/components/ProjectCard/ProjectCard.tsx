@@ -2,39 +2,26 @@ import { useId, useState } from "react";
 import { ChevronDown, ExternalLink } from "lucide-react";
 import { FaGithub } from "react-icons/fa6";
 import type { Project } from "@/data/projects";
-import { AiBadge } from "@/components/AiBadge/AiBadge";
 import { Tag } from "@/components/Tag/Tag";
 import page from "@/styles/Page.module.css";
 import styles from "@/components/ProjectCard/ProjectCard.module.css";
 
 type ProjectCardProps = {
 	project: Project;
-	// Pick the heading level that fits where the card is used:
-	// "h2" right under a page title, "h3" inside a section that already has an h2.
-	headingLevel?: "h2" | "h3";
 };
 
 // A project shown as a card, with a GitHub button and, when the project has
-// details, a button that opens them inside the card.
-export function ProjectCard({
-	project,
-	headingLevel = "h2",
-}: ProjectCardProps) {
+// details, a button that opens them inside the card. Cards sit right under the
+// page's <h1>, so the title is an <h2> and the details' sections are <h3>.
+export function ProjectCard({ project }: ProjectCardProps) {
 	const [open, setOpen] = useState(false);
 	const panelId = useId();
 	const { details } = project;
 
-	const Heading = headingLevel;
-	const SectionHeading = headingLevel === "h2" ? "h3" : "h4";
-
 	return (
 		<article className={styles.card}>
 			<div className={styles.heading}>
-				{/* The title with labels such as "AI Assisted" beside it, the year on the right. */}
-				<div className={styles.titleRow}>
-					<Heading className={styles.title}>{project.title}</Heading>
-					{project.aiAssisted && <AiBadge />}
-				</div>
+				<h2 className={styles.title}>{project.title}</h2>
 				{project.year && (
 					<span className={styles.year}>{project.year}</span>
 				)}
@@ -108,11 +95,9 @@ export function ProjectCard({
 								<div className={styles.columns}>
 									{details.highlights && (
 										<section>
-											<SectionHeading
-												className={styles.sectionTitle}
-											>
+											<h3 className={styles.sectionTitle}>
 												What I did
-											</SectionHeading>
+											</h3>
 											<ul className={styles.highlights}>
 												{details.highlights.map(
 													(item) => (
@@ -126,11 +111,9 @@ export function ProjectCard({
 									)}
 									{details.facts && (
 										<section>
-											<SectionHeading
-												className={styles.sectionTitle}
-											>
+											<h3 className={styles.sectionTitle}>
 												Facts
-											</SectionHeading>
+											</h3>
 											<dl className={styles.facts}>
 												{details.facts.map((fact) => (
 													<div key={fact.label}>

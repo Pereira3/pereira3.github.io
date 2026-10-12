@@ -1,22 +1,11 @@
-/* A pill around a word or two. Accent tags get an accent border to stand apart. */
+/* A pill around a word or two. */
 .tag {
 	display: inline-flex;
 	align-items: center;
-	gap: 0.3125rem;
 	padding: 0.125rem 0.625rem;
 	border: 1px solid var(--rule);
 	border-radius: 999px;
 	font-size: 0.8125rem;
 	color: var(--text-muted);
 	white-space: nowrap;
-}
-
-.accent {
-	border-color: var(--accent);
-	font-weight: 600;
-}
-
-.icon {
-	flex-shrink: 0;
-	color: var(--accent);
 }

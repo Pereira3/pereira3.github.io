@@ -4,7 +4,9 @@
 }
 
 /*
-  Timeline: the glow and the white of the word sweep together from the top left corner
+  Follows the theme like the rest of the site: a black screen with a white word in dark mode,
+  and its mirror, white with a black word, in light mode.
+  Timeline: the glow and the fill of the word sweep together from the top left corner
   to the bottom right one, from 0.4s to 2.8s. The finished screen holds briefly, then fades
   out over 0.6s, from 3.2s to 3.8s.
   The sweep's timing lives in the three variables below, shared by the glow and the word,
@@ -21,13 +23,14 @@
 	z-index: 50;
 	display: grid;
 	place-items: center;
-	background: #011f37;
+	background: var(--page-bg);
 	animation: fade-out 600ms ease-in 3.2s forwards;
 }
 
 /*
-  The glow: a gradient from light blue in the top left corner to navy in the bottom right one.
-  A mask hides it at first and slides away diagonally, so the light spreads from corner to corner.
+  The glow: a gradient from mid gray in the top left corner to the page color in the bottom
+  right one. A mask hides it at first and slides away diagonally, so it spreads from corner
+  to corner.
 */
 .screen::before {
 	content: "";
@@ -35,10 +38,9 @@
 	inset: 0;
 	background: linear-gradient(
 		135deg,
-		#2c7da0,
-		#01497c 40%,
-		#012a4a 75%,
-		#011f37
+		#7f7f7f,
+		light-dark(#bfbfbf, #404040) 40%,
+		var(--page-bg) 75%
 	);
 	mask-image: linear-gradient(135deg, #000 45%, transparent 55%);
 	mask-size: 300% 300%;
@@ -48,9 +50,9 @@
 }
 
 /*
-  The word turns white exactly where the glow has reached. Its white is the same diagonal
+  The word fills in exactly where the glow has reached. Its fill is the same diagonal
   shape as the glow's mask, sized and placed against the whole screen (background-attachment:
-  fixed) rather than against the word, so the edge of the white and the edge of the light
+  fixed) rather than against the word, so the edge of the fill and the edge of the glow
   are always in the same place.
 */
 .word {
@@ -63,8 +65,8 @@
 	color: transparent;
 	background: linear-gradient(
 			135deg,
-			#ffffff 45%,
-			rgba(255, 255, 255, 0.12) 55%
+			var(--text) 45%,
+			light-dark(rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.12)) 55%
 		)
 		100% 100% / 300% 300% no-repeat fixed;
 	-webkit-background-clip: text;

@@ -1,8 +1,6 @@
 // One list for every project. The status decides where it appears in the sidebar:
-// "ongoing"    -> under "Ongoing projects": still being built, with its own page
-// "integrated" -> under "Integrated projects": runs inside this site, on its own page
-//                 (connect it to its component in src/projects/registry.ts)
-// "archived"   -> under "Archived projects", on the page of its category
+// "ongoing"  -> under "Ongoing projects": still being built, with its own page
+// "archived" -> under "Archived projects", on the page of its category
 // To archive a project, change its status to "archived" and give it a category.
 
 export type ArchiveCategoryId = "university" | "personal";
@@ -39,50 +37,30 @@ export type ProjectDetails = {
 };
 
 type ProjectInfo = {
-	id: string; // used in the URL of ongoing and integrated projects: #/projects/<id>
+	id: string; // used in the URL of ongoing projects: #/projects/<id>
 	title: string;
 	description?: string;
-	// a side remark in small italics on the project's page, under the description,
-	// such as a privacy note
-	note?: string;
 	repoUrl?: string;
 	year?: number;
 	tags?: string[];
-	// true shows an "AI Assisted" label on the project's page, its card and its
-	// Introduction shortcut (not in the sidebar)
-	aiAssisted?: boolean;
 	details?: ProjectDetails; // without it, the card has no "Show details" button
 };
 
-// Ids of the projects that run inside this site. Add the id here when a project becomes
-// "integrated"; TypeScript then asks for its component in src/projects/registry.ts.
-export type IntegratedProjectId = "are-you-human";
-
-// An archived project must say which category it belongs to, and an integrated one
-// must use an id from IntegratedProjectId; ongoing projects need neither.
+// An archived project must say which category it belongs to; an ongoing one needs none.
 export type Project =
 	| (ProjectInfo & { status: "ongoing" })
-	| (ProjectInfo & { status: "integrated"; id: IntegratedProjectId })
 	| (ProjectInfo & { status: "archived"; category: ArchiveCategoryId });
 
 export const projects: Project[] = [
 	{
-		id: "are-you-human",
-		title: "Are You Human?",
-		note: "No data is collected. The only information used is what your browser already gives away to every website, like its language, clock and system. It's never saved, not even in your browser's storage: it's used for the questions, then thrown away.",
-		status: "integrated",
-		aiAssisted: true,
-	},
-	{
 		id: "personal-website",
 		title: "Personal Website",
 		description:
-			"The site you're on now: a portfolio built with React and TypeScript, published on GitHub Pages.\nIt keeps growing with new pages and integrated projects.",
+			"The site you're on now: a portfolio built with React and TypeScript, published on GitHub Pages.\nIt keeps growing with new pages and projects.",
 		status: "ongoing",
 		repoUrl: "https://github.com/Pereira3/pereira3.github.io",
 		year: 2026,
 		tags: ["React", "TypeScript", "Vite", "GitHub Pages"],
-		aiAssisted: true,
 	},
 	{
 		id: "ep-management",
@@ -237,11 +215,11 @@ export const projects: Project[] = [
 		year: 2023,
 		tags: ["Java", "JavaFX"],
 		details: {
-			about: "Players sign in, choose a language and a word length from 3 to 7 letters, and try to guess the hidden word. A guessed word is worth 100 points, when the word isn't found, each yellow or green letter still earns 10. Accounts are saved to a file between sessions.",
+			about: "Players sign in, choose a language and a word length from 3 to 7 letters, and try to guess the hidden word. A guessed word is worth 100 points; when the word isn't found, each yellow or green letter still earns 10. Accounts are saved to a file between sessions.",
 			highlights: [
 				"Sign-in and sign-up screens, with accounts saved to a file",
 				"A settings screen to choose the language and the word length",
-				"Colour feedback for every letter, as in the original game",
+				"Color feedback for every letter, as in the original game",
 				"Scoring of 100 points per word, or 10 per yellow or green letter",
 				"A help screen that explains the rules",
 			],
@@ -260,9 +238,6 @@ export const projects: Project[] = [
 
 export const ongoingProjects = projects.filter(
 	(project) => project.status === "ongoing",
-);
-export const integratedProjects = projects.filter(
-	(project) => project.status === "integrated",
 );
 
 export function getArchivedProjects(categoryId: ArchiveCategoryId) {

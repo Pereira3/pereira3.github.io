@@ -2,24 +2,13 @@ import { useId } from "react";
 import type { ReactNode } from "react";
 import { NavLink } from "react-router";
 import type { LucideIcon } from "lucide-react";
-import {
-	AppWindow,
-	ChevronsLeft,
-	FolderGit2,
-	UserRound,
-	X,
-} from "lucide-react";
+import { ChevronsLeft, FolderGit2, UserRound, X } from "lucide-react";
 import { categoryIcons } from "@/data/categoryIcons";
-import {
-	archiveCategoriesInUse,
-	integratedProjects,
-	ongoingProjects,
-} from "@/data/projects";
+import { archiveCategoriesInUse, ongoingProjects } from "@/data/projects";
 import { ThemeToggle } from "@/components/ThemeToggle/ThemeToggle";
 import styles from "@/components/Sidebar/Sidebar.module.css";
 
 type SidebarProps = {
-	locked: boolean; // while true, nothing in the sidebar can be used
 	collapsed: boolean;
 	onToggleCollapsed: () => void;
 	mobileOpen: boolean;
@@ -89,7 +78,6 @@ function NavGroup({ title, isEmpty, children }: NavGroupProps) {
 }
 
 export function Sidebar({
-	locked,
 	collapsed,
 	onToggleCollapsed,
 	mobileOpen,
@@ -99,13 +87,12 @@ export function Sidebar({
 		styles.sidebar,
 		collapsed && styles.collapsed,
 		mobileOpen && styles.mobileOpen,
-		locked && styles.locked,
 	]
 		.filter(Boolean)
 		.join(" ");
 
 	return (
-		<aside id="sidebar" className={classes} inert={locked}>
+		<aside id="sidebar" className={classes}>
 			<button
 				type="button"
 				className={`${styles.iconButton} ${styles.closeMobile}`}
@@ -126,22 +113,6 @@ export function Sidebar({
 						onNavigate={onCloseMobile}
 					/>
 				</ul>
-
-				<NavGroup
-					title="Integrated projects"
-					isEmpty={integratedProjects.length === 0}
-				>
-					{integratedProjects.map((project) => (
-						<NavItem
-							key={project.id}
-							to={`/projects/${project.id}`}
-							label={project.title}
-							icon={AppWindow}
-							collapsed={collapsed}
-							onNavigate={onCloseMobile}
-						/>
-					))}
-				</NavGroup>
 
 				<NavGroup
 					title="Ongoing projects"
