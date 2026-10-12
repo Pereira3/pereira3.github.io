@@ -36,7 +36,7 @@
 }
 
 .github:hover {
-	border-color: var(--accent);
+	border-color: var(--accent-soft);
 	background: var(--surface-hover);
 	transform: translateY(-2px);
 }
@@ -81,7 +81,7 @@
 
 .shortcut:hover {
 	transform: translateY(-3px);
-	border-color: var(--accent);
+	border-color: var(--accent-soft);
 	box-shadow: 0 14px 30px var(--card-shadow-hover);
 }
 
@@ -116,7 +116,7 @@
 
 .shortcut:hover .shortcutArrow {
 	transform: translateX(3px);
-	color: var(--accent);
+	color: var(--accent-soft);
 }
 
 @media (prefers-reduced-motion: reduce) {

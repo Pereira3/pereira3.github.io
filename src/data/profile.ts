@@ -1,4 +1,4 @@
-export type Profile = {
+type Profile = {
 	name: string;
 	websiteName: string;
 	role: string;

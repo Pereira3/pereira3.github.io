@@ -1,0 +1,63 @@
+.history {
+	margin-top: 2.5rem;
+}
+
+.heading {
+	font-size: 1.25rem;
+	font-weight: 700;
+}
+
+/* A timeline: a line down the left, with a commit icon on it for each change. */
+.list {
+	display: grid;
+	margin: 1rem 0 0;
+	padding: 0;
+	list-style: none;
+	border-left: 2px solid var(--rule);
+}
+
+.commit {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.125rem 0.75rem;
+	position: relative;
+	padding: 0.5rem 0 0.5rem 1.5rem;
+}
+
+.icon {
+	position: absolute;
+	top: 0.8rem;
+	/* Centred on the line: half the icon (9px) and half the line (1px) to the left. */
+	left: -10px;
+	border-radius: 50%;
+	background: var(--page-bg);
+	color: var(--accent);
+}
+
+.message {
+	flex: 1 1 16rem;
+	color: var(--text);
+	text-decoration: none;
+}
+
+.message:hover {
+	text-decoration: underline;
+	text-decoration-color: var(--accent-soft);
+	text-underline-offset: 3px;
+}
+
+.date {
+	font-size: 0.875rem;
+	color: var(--text-muted);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.all {
+	display: block;
+	width: fit-content;
+	margin-top: 1rem;
+	font-weight: 600;
+	text-decoration: none;
+}
