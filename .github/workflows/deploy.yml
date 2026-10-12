@@ -12,7 +12,8 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  # Never cancel a deployment halfway; a newer push waits for it, then deploys.
+  cancel-in-progress: false
 
 jobs:
   build:

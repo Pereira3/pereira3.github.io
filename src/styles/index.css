@@ -3,8 +3,10 @@
 /*
   Design tokens: change colors and sizes here and the whole site follows.
   Each color is written as light-dark(light mode, dark mode).
-  Light mode uses the blues e3f2fd → 0d47a1, dark mode the blues 012a4a → a9d6e5.
-  White, the near-white dark-mode text and the darker dark-mode sidebar are the only extras.
+  The palette is five grays: ffffff, bfbfbf, 7f7f7f, 404040, 000000. Light mode mirrors
+  dark mode, so each light color is the dark one's opposite in that list (ffffff ↔ 000000,
+  bfbfbf ↔ 404040, 7f7f7f stays). 7f7f7f is too faint for text on white, so it's only
+  used for accents. Shadows are the only extras.
 */
 :root {
 	/* Follows the system setting until the visitor picks a theme with the toggle. */
@@ -14,35 +16,28 @@
 		"Bricolage Grotesque Variable", system-ui, -apple-system, "Segoe UI",
 		sans-serif;
 
-	--page-bg: light-dark(#e3f2fd, #012a4a);
-	--surface: light-dark(#ffffff, #013a63);
-	--surface-hover: light-dark(#e3f2fd, #014f86);
-	--text: light-dark(#0d47a1, #e8f4f8);
-	--text-muted: light-dark(#1565c0, #89c2d9);
-	--rule: light-dark(#bbdefb, #014f86);
-	--accent: light-dark(#1e88e5, #61a5c2);
-	--accent-soft: light-dark(#90caf9, #a9d6e5);
-	/* Filled buttons: dark enough in light mode, light enough in dark mode, for readable labels. */
-	--button-bg: light-dark(#1565c0, #a9d6e5);
-	--button-bg-hover: light-dark(#0d47a1, #89c2d9);
-	--button-text: light-dark(#ffffff, #012a4a);
-	/* Light mode: white cards lifted by a soft shadow. Dark mode: flat cards with a border. */
-	--card-border: light-dark(transparent, #014f86);
-	--card-shadow: light-dark(rgba(13, 71, 161, 0.1), transparent);
-	--card-shadow-hover: light-dark(
-		rgba(13, 71, 161, 0.2),
-		rgba(0, 0, 0, 0.45)
-	);
+	--page-bg: light-dark(#ffffff, #000000);
+	--surface: light-dark(#ffffff, #000000);
+	--surface-hover: light-dark(#bfbfbf, #404040);
+	--text: light-dark(#000000, #ffffff);
+	--text-muted: light-dark(#404040, #bfbfbf);
+	--rule: light-dark(#bfbfbf, #404040);
+	--accent: #7f7f7f;
+	--accent-soft: light-dark(#404040, #bfbfbf);
+	/* Cards share the page's color, so a border outlines them; light mode adds a soft shadow. */
+	--card-border: light-dark(#bfbfbf, #404040);
+	--card-shadow: light-dark(rgba(0, 0, 0, 0.08), transparent);
+	--card-shadow-hover: light-dark(rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0.45));
 
-	--sidebar-bg: light-dark(#ffffff, #011f37);
-	--sidebar-text: light-dark(#1565c0, #a9d6e5);
-	--sidebar-text-muted: light-dark(#1976d2, #89c2d9);
-	--sidebar-text-strong: light-dark(#0d47a1, #ffffff);
-	--sidebar-hover: light-dark(#e3f2fd, rgba(169, 214, 229, 0.1));
-	--sidebar-rule: light-dark(#bbdefb, rgba(169, 214, 229, 0.16));
-	--sidebar-border: light-dark(transparent, rgba(169, 214, 229, 0.16));
-	--sidebar-accent: light-dark(#1976d2, #61a5c2);
-	--sidebar-shadow: light-dark(rgba(13, 71, 161, 0.1), rgba(0, 0, 0, 0.3));
+	--sidebar-bg: light-dark(#ffffff, #000000);
+	--sidebar-text: light-dark(#404040, #bfbfbf);
+	--sidebar-text-muted: light-dark(#404040, #bfbfbf);
+	--sidebar-text-strong: light-dark(#000000, #ffffff);
+	--sidebar-hover: light-dark(#bfbfbf, #404040);
+	--sidebar-rule: light-dark(#bfbfbf, #404040);
+	--sidebar-border: light-dark(#bfbfbf, #404040);
+	--sidebar-accent: #7f7f7f;
+	--sidebar-shadow: light-dark(rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.3));
 
 	--sidebar-width: 15rem;
 	--sidebar-width-collapsed: 4.5rem;

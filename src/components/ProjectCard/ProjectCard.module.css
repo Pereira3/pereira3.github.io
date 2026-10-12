@@ -115,14 +115,6 @@
 	font-variant-numeric: tabular-nums;
 }
 
-/* The title and labels such as "AI Assisted"; the labels wrap below when there's no room. */
-.titleRow {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.375rem 0.625rem;
-}
-
 .description {
 	margin-top: 0.625rem;
 	white-space: pre-line; /* shows \n in the text as a line break */

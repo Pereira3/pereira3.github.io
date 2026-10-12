@@ -97,14 +97,6 @@
 	min-width: 0;
 }
 
-/* The title with labels such as "AI Assisted" beside it; they wrap below when there's no room. */
-.shortcutHeading {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.25rem 0.625rem;
-}
-
 .shortcutTitle {
 	font-weight: 650;
 }

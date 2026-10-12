@@ -13,15 +13,6 @@
 	white-space: nowrap;
 }
 
-/* Locked by a page (the bot checks): faded, and nothing inside can be clicked or focused. */
-.locked {
-	opacity: 0.45;
-	filter: grayscale(0.6);
-	transition:
-		opacity var(--speed),
-		filter var(--speed);
-}
-
 .sidebar :focus-visible {
 	outline-color: var(--sidebar-accent);
 }
@@ -194,6 +185,9 @@
 		z-index: 20;
 		width: min(var(--sidebar-width), 85vw);
 		padding-top: 4rem;
+		/* Same color as the page, so the edge needs a line, above all in dark mode,
+		   where the scrim over black content changes nothing. */
+		border-right: 1px solid var(--sidebar-border);
 		transform: translateX(-100%);
 		visibility: hidden;
 		transition:

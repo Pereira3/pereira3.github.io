@@ -34,6 +34,8 @@
 		align-items: center;
 		gap: 0.5rem;
 		padding: 0.5rem 0.75rem;
+		/* Same color as the page, so a line keeps it apart from the content scrolling under it. */
+		border-bottom: 1px solid var(--sidebar-border);
 		background: var(--sidebar-bg);
 		color: var(--sidebar-text-strong);
 	}
@@ -60,6 +62,6 @@
 		position: fixed;
 		inset: 0;
 		z-index: 15;
-		background: rgba(1, 31, 55, 0.55);
+		background: rgba(0, 0, 0, 0.55);
 	}
 }
