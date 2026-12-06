@@ -1,7 +1,8 @@
 import { useId, useState } from "react";
 import { ChevronDown, ExternalLink } from "lucide-react";
 import { FaGithub } from "react-icons/fa6";
-import type { Project } from "@/data/projects";
+import type { Project } from "@/data/catalog";
+import { MadeWithAiBadge } from "@/components/MadeWithAiBadge/MadeWithAiBadge";
 import { Tag } from "@/components/Tag/Tag";
 import page from "@/styles/Page.module.css";
 import styles from "@/components/ProjectCard/ProjectCard.module.css";
@@ -21,7 +22,11 @@ export function ProjectCard({ project }: ProjectCardProps) {
 	return (
 		<article className={styles.card}>
 			<div className={styles.heading}>
-				<h2 className={styles.title}>{project.title}</h2>
+				{/* The title with labels such as "Made with AI" beside it, the year on the right. */}
+				<div className={styles.titleRow}>
+					<h2 className={styles.title}>{project.title}</h2>
+					{project.madeWithAi && <MadeWithAiBadge />}
+				</div>
 				{project.year && (
 					<span className={styles.year}>{project.year}</span>
 				)}
@@ -32,7 +37,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
 			)}
 
 			<div className={styles.footer}>
-				{project.tags && project.tags.length > 0 && (
+				{project.tags.length > 0 && (
 					<ul className={styles.tags} aria-label="Built with">
 						{project.tags.map((tag) => (
 							<li key={tag}>

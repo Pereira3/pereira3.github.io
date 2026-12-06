@@ -1,0 +1,276 @@
+.name {
+	font-size: clamp(2.75rem, 8vw, 4.75rem);
+	font-weight: 750;
+	line-height: 1;
+	letter-spacing: -0.035em;
+}
+
+.role {
+	margin-top: 0.75rem;
+	font-size: 1.25rem;
+	color: var(--text-muted);
+}
+
+.intro {
+	margin-top: 2.5rem;
+	font-size: 1.125rem;
+	white-space: pre-line; /* shows \n in the text as a line break */
+}
+
+/* The row of profile links below the introduction: GitHub, MVG. */
+.links {
+	display: flex;
+	gap: 0.75rem;
+	margin-top: 1.5rem;
+}
+
+/*
+  A profile link, with the same hover as the project cards (ProjectCard.module.css): it
+  lifts, casts a deeper shadow and an outline fades in around it. The MVG link also
+  underlines its text, like a card's title.
+*/
+.iconLink {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 2.75rem;
+	height: 2.75rem;
+	border: 1px solid var(--card-border);
+	border-radius: 10px;
+	background: var(--surface);
+	color: var(--text);
+	text-decoration: none;
+	box-shadow: 0 4px 14px var(--card-shadow);
+	transition:
+		transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+		box-shadow 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* The outline, drawn as a ring over the border and faded in on hover, as on the cards. */
+.iconLink::before {
+	content: "";
+	position: absolute;
+	inset: -1px;
+	padding: 2px;
+	border-radius: 11px;
+	background: var(--accent-soft);
+	mask:
+		linear-gradient(#000 0 0) content-box,
+		linear-gradient(#000 0 0);
+	mask-composite: exclude;
+	opacity: 0;
+	transition: opacity 260ms ease;
+	pointer-events: none;
+}
+
+/* MVG: as wide as its text needs. */
+.textLink {
+	width: auto;
+	padding: 0 0.875rem;
+}
+
+/* The underline is a thin background line that grows from 0% to 100% of the text's width. */
+.linkText {
+	padding-bottom: 1px;
+	font-size: 0.9375rem;
+	font-weight: 750;
+	letter-spacing: 0.04em;
+	background: linear-gradient(var(--accent-soft), var(--accent-soft)) left
+		bottom / 0% 2px no-repeat;
+	transition: background-size 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Only on devices with a real pointer, so a tap on a phone doesn't leave a link lifted. */
+@media (hover: hover) {
+	.iconLink:hover {
+		transform: translateY(-3px) scale(1.04);
+		box-shadow: 0 12px 28px var(--card-shadow-hover);
+	}
+
+	.iconLink:hover::before {
+		opacity: 1;
+	}
+
+	.iconLink:hover .linkText {
+		background-size: 100% 2px;
+	}
+}
+
+.iconLink:focus-visible {
+	transform: translateY(-3px) scale(1.04);
+	box-shadow: 0 12px 28px var(--card-shadow-hover);
+}
+
+.iconLink:focus-visible::before {
+	opacity: 1;
+}
+
+.iconLink:focus-visible .linkText {
+	background-size: 100% 2px;
+}
+
+/* Visitors who reduce motion keep the shadow, outline and underline, without the movement. */
+@media (prefers-reduced-motion: reduce) {
+	.iconLink:hover,
+	.iconLink:focus-visible {
+		transform: none;
+	}
+}
+
+.section {
+	margin-top: 3rem;
+}
+
+.experience {
+	font-size: 1.0625rem;
+	white-space: pre-line; /* shows 
+ in the text as a line break */
+}
+
+.sectionTitle {
+	margin-bottom: 1rem;
+	font-size: 1rem;
+	font-weight: 600;
+	color: var(--text-muted);
+}
+
+/* Shortcuts into the site: one per active project and archive category. */
+.shortcuts {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+	gap: 1rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/*
+  A shortcut tile, with the same hover as the project cards (ProjectCard.module.css): it
+  lifts, grows slightly, casts a deeper shadow, an outline fades in around it and its
+  title underlines.
+*/
+.shortcut {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 1rem;
+	height: 100%;
+	padding: 1.125rem 1.25rem;
+	border: 1px solid var(--card-border);
+	border-radius: 14px;
+	background: var(--surface);
+	box-shadow: 0 4px 14px var(--card-shadow);
+	text-decoration: none;
+	transition:
+		transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+		box-shadow 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* The outline, drawn as a ring over the border and faded in on hover, as on the cards. */
+.shortcut::before {
+	content: "";
+	position: absolute;
+	inset: -1px;
+	padding: 2px;
+	border-radius: 15px;
+	background: var(--accent-soft);
+	mask:
+		linear-gradient(#000 0 0) content-box,
+		linear-gradient(#000 0 0);
+	mask-composite: exclude;
+	opacity: 0;
+	transition: opacity 260ms ease;
+	pointer-events: none;
+}
+
+/* Only on devices with a real pointer, so a tap on a phone doesn't leave a tile lifted. */
+@media (hover: hover) {
+	.shortcut:hover {
+		transform: translateY(-4px) scale(1.01);
+		box-shadow: 0 18px 40px var(--card-shadow-hover);
+	}
+
+	.shortcut:hover::before {
+		opacity: 1;
+	}
+
+	.shortcut:hover .shortcutTitle {
+		transform: scale(1.04);
+		background-size: 100% 2px;
+	}
+
+	.shortcut:hover .shortcutArrow {
+		transform: translateX(3px);
+		color: var(--accent-soft);
+	}
+}
+
+.shortcut:focus-visible {
+	transform: translateY(-4px) scale(1.01);
+	box-shadow: 0 18px 40px var(--card-shadow-hover);
+}
+
+.shortcut:focus-visible::before {
+	opacity: 1;
+}
+
+.shortcut:focus-visible .shortcutTitle {
+	transform: scale(1.04);
+	background-size: 100% 2px;
+}
+
+.shortcut:focus-visible .shortcutArrow {
+	transform: translateX(3px);
+	color: var(--accent-soft);
+}
+
+.shortcutIcon {
+	flex-shrink: 0;
+	color: var(--accent);
+}
+
+.shortcutText {
+	display: grid;
+	gap: 0.125rem;
+	flex: 1;
+	min-width: 0;
+}
+
+.shortcutTitle {
+	justify-self: start; /* only as wide as the text, so the underline matches it */
+	font-weight: 650;
+	/* The underline is a thin background line that grows from 0% to 100% of the title's width. */
+	padding-bottom: 2px;
+	background: linear-gradient(var(--accent-soft), var(--accent-soft)) left
+		bottom / 0% 2px no-repeat;
+	transform-origin: left center;
+	transition:
+		transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+		background-size 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.shortcutSummary {
+	font-size: 0.9375rem;
+	color: var(--text-muted);
+}
+
+.shortcutArrow {
+	flex-shrink: 0;
+	color: var(--text-muted);
+	transition:
+		transform var(--speed),
+		color var(--speed);
+}
+
+/* Visitors who reduce motion keep the shadow, outline and underline, without the movement. */
+@media (prefers-reduced-motion: reduce) {
+	.shortcut:hover,
+	.shortcut:focus-visible,
+	.shortcut:hover .shortcutTitle,
+	.shortcut:focus-visible .shortcutTitle,
+	.shortcut:hover .shortcutArrow,
+	.shortcut:focus-visible .shortcutArrow {
+		transform: none;
+	}
+}

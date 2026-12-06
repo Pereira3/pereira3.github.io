@@ -41,7 +41,7 @@ export type StepProps = {
 	removeTimer: () => void;
 };
 
-export type Step = {
+type Step = {
 	id: string;
 	seconds: number; // time limit; running out fails the verification (see passesWhenTimeIsUp)
 	follows?: string; // the id of a step this one always comes right after

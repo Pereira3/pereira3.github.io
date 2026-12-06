@@ -13,7 +13,7 @@ export function NotFound() {
 			</p>
 			<p className={page.actions}>
 				<Link className={page.textLink} to="/">
-					Go to the Introduction
+					Go to Home
 				</Link>
 			</p>
 		</article>

@@ -1,5 +1,6 @@
 import { useParams } from "react-router";
-import { archiveCategories, getArchivedProjects } from "@/data/projects";
+import { archiveCategories } from "@/data/archiveCategories";
+import { getArchivedProjects } from "@/data/catalog";
 import { ProjectCard } from "@/components/ProjectCard/ProjectCard";
 import { NotFound } from "@/pages/NotFound/NotFound";
 import { pageTitle } from "@/utils/pageTitle";

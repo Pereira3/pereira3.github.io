@@ -3,12 +3,15 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+  # Adds a "Run workflow" button on GitHub (Actions → Deploy to GitHub Pages), to rebuild
+  # at any time: use it to pick up changes made in your other repos, such as a new
+  # description, new topics or new commits in an ongoing project.
   workflow_dispatch:
 
+# Every job can only read the repo; the deploy job alone gets the extra rights to publish
+# the site (see its own permissions below).
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -34,7 +37,10 @@ jobs:
       # Same checks as the git hooks, again here so nothing unchecked reaches the live site.
       - run: npm run lint
       - run: npm run format:check
+      # Reads your public "portfolio" repos from GitHub (see scripts/githubRepos.ts).
       - run: npm run build
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: actions/configure-pages@v6
 
@@ -45,6 +51,9 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
