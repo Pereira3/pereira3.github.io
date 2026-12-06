@@ -1,6 +1,7 @@
 /*
-  Loading screen, shown by index.html until React starts. These are global classes
-  (not a CSS Module) because plain HTML can't import a module.
+  Loading screen. These are global classes (not a CSS Module) because two places use them:
+  index.html, before React starts, and the Loading component, while an integrated
+  project downloads.
 */
 
 .loading {
