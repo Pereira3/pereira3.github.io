@@ -12,7 +12,7 @@ function replyMs(reply: string): number {
 }
 
 // One answer to a question with more than yes and no.
-export type Choice = {
+type Choice = {
 	label: string;
 	// Shown in place of the answers before moving on. A function is called when the
 	// visitor answers, for replies picked at random or that depend on that moment.

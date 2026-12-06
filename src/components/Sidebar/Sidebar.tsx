@@ -2,9 +2,13 @@ import { useId } from "react";
 import type { ReactNode } from "react";
 import { NavLink } from "react-router";
 import type { LucideIcon } from "lucide-react";
-import { ChevronsLeft, FolderGit2, UserRound, X } from "lucide-react";
+import { AppWindow, ChevronsLeft, FolderGit2, House, X } from "lucide-react";
 import { categoryIcons } from "@/data/categoryIcons";
-import { archiveCategoriesInUse, ongoingProjects } from "@/data/projects";
+import {
+	archiveCategoriesInUse,
+	integratedProjects,
+	ongoingProjects,
+} from "@/data/catalog";
 import { ThemePicker } from "@/components/ThemePicker/ThemePicker";
 import { ThemeToggle } from "@/components/ThemeToggle/ThemeToggle";
 import styles from "@/components/Sidebar/Sidebar.module.css";
@@ -108,12 +112,28 @@ export function Sidebar({
 					<NavItem
 						to="/"
 						end
-						label="Introduction"
-						icon={UserRound}
+						label="Home"
+						icon={House}
 						collapsed={collapsed}
 						onNavigate={onCloseMobile}
 					/>
 				</ul>
+
+				<NavGroup
+					title="Integrated projects"
+					isEmpty={integratedProjects.length === 0}
+				>
+					{integratedProjects.map((project) => (
+						<NavItem
+							key={project.id}
+							to={`/projects/${project.id}`}
+							label={project.title}
+							icon={AppWindow}
+							collapsed={collapsed}
+							onNavigate={onCloseMobile}
+						/>
+					))}
+				</NavGroup>
 
 				<NavGroup
 					title="Ongoing projects"

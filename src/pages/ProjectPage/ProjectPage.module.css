@@ -1,3 +1,29 @@
+/* The title with labels such as "Made with AI" beside it; they wrap below on narrow screens. */
+.header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 1rem;
+}
+
+/* A side remark under the description, such as a privacy note. */
+.note {
+	margin-top: 0.75rem;
+	font-size: 0.9375rem;
+	font-style: italic;
+	color: var(--text-muted);
+}
+
+/* The project's technologies, as a row of tags under the description. */
+.tags {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.375rem;
+	margin: 1rem 0 0;
+	padding: 0;
+	list-style: none;
+}
+
 .status {
 	display: inline-flex;
 	align-items: center;

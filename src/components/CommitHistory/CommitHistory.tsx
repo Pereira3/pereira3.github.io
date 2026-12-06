@@ -1,11 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { GitCommitHorizontal } from "lucide-react";
-import { commits, wholeHistory } from "@/data/commits";
+import type { CommitList } from "@/data/commits";
 import page from "@/styles/Page.module.css";
 import styles from "@/components/CommitHistory/CommitHistory.module.css";
 
 type CommitHistoryProps = {
 	repoUrl: string; // e.g. "https://github.com/Pereira3/pereira3.github.io"
+	history: CommitList; // from src/data/commits.ts
 };
 
 // e.g. "7 Oct 2026"
@@ -33,10 +34,11 @@ function itemsThatFit(list: HTMLOListElement): number {
 	return 1;
 }
 
-// The site's latest changes, each linking to its commit on GitHub, then a link to the
+// A project's latest changes, each linking to its commit on GitHub, then a link to the
 // whole history when there's more to see. The list comes from the build (see
 // src/data/commits.ts) and shows only as many as fit on screen, so the page doesn't scroll.
-export function CommitHistory({ repoUrl }: CommitHistoryProps) {
+export function CommitHistory({ repoUrl, history }: CommitHistoryProps) {
+	const { commits, wholeHistory } = history;
 	const headingId = useId();
 	const listRef = useRef<HTMLOListElement>(null);
 	const [shown, setShown] = useState(commits.length);
@@ -59,10 +61,11 @@ export function CommitHistory({ repoUrl }: CommitHistoryProps) {
 	// The space changes with the window's size, and lines wrap differently when the
 	// page gets narrower or wider (the sidebar collapsing, for one) or the font loads.
 	useEffect(() => {
+		const total = commits.length;
 		const list = listRef.current;
 		if (!list) return;
 		function refit() {
-			setShown(commits.length);
+			setShown(total);
 			setFit((count) => count + 1);
 		}
 		let width = list.offsetWidth;
@@ -80,7 +83,7 @@ export function CommitHistory({ repoUrl }: CommitHistoryProps) {
 			observer.disconnect();
 			window.removeEventListener("resize", refit);
 		};
-	}, []);
+	}, [commits.length]);
 
 	return (
 		<section className={styles.history} aria-labelledby={headingId}>
@@ -119,7 +122,8 @@ export function CommitHistory({ repoUrl }: CommitHistoryProps) {
 			{!everythingShown && (
 				<a
 					className={styles.all}
-					href={`${repoUrl}/commits/main`}
+					// No branch named: GitHub shows the repo's default branch.
+					href={`${repoUrl}/commits`}
 					target="_blank"
 					rel="noreferrer"
 				>

@@ -1,9 +1,17 @@
 import { execSync } from "node:child_process";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { fetchCommits, fetchPortfolioRepos } from "./scripts/githubRepos.ts";
+import type { CommitList } from "./src/data/commits.ts";
+import { GITHUB_USER } from "./src/data/profile.ts";
+import type { PortfolioRepo } from "./src/data/githubRepos.ts";
+import { otherRepos, projectDetails } from "./src/data/projects.ts";
+import { readTopics } from "./src/data/repoTopics.ts";
+import { topicLabels } from "./src/data/topicLabels.ts";
 
-// The most the page can show; it shows as many as fit on screen (see CommitHistory.tsx).
-// The deploy fetches the whole history, so this is the only place to change it.
+// The most a project's page can show; it shows as many as fit on screen (see
+// CommitHistory.tsx). The deploy fetches the site's whole history, and GitHub gives any
+// number, so this is the only place to change it.
 const COMMITS_KEPT = 30;
 
 // The latest commits, read from git when the site is built, so the page needs no
@@ -31,7 +39,91 @@ function latestCommits() {
 	}
 }
 
+// Lists, in the build's output, anything about the repos worth fixing. None of it stops
+// the build: each repo still shows, in the closest sensible way.
+function pointOutProblems(repos: PortfolioRepo[]) {
+	const notes: string[] = [];
+	const all = [...repos, ...otherRepos];
+	for (const repo of all) {
+		const topics = readTopics(repo.topics);
+		for (const problem of topics.problems)
+			notes.push(`${repo.name} ${problem}`);
+		const unlabeled = topics.technologies.filter(
+			(topic) => !(topic in topicLabels),
+		);
+		if (unlabeled.length > 0) {
+			notes.push(
+				`${repo.name} has topics with no label in src/data/topicLabels.ts: ${unlabeled.join(", ")}`,
+			);
+		}
+	}
+	const names = new Set(all.map((repo) => repo.name));
+	for (const name of Object.keys(projectDetails)) {
+		if (!names.has(name)) {
+			notes.push(
+				`src/data/projects.ts has details for ${name}, but no public repo with that name has the topic "portfolio", and it isn't in otherRepos`,
+			);
+		}
+	}
+	if (notes.length > 0) {
+		console.warn(`\nPortfolio repos to check:\n- ${notes.join("\n- ")}\n`);
+	}
+}
+
+// Your public repos tagged "portfolio" on GitHub, read when the site is built, so the page
+// needs no request to GitHub (see scripts/githubRepos.ts). On the deploy (CI is set) a
+// failure stops the build, so the live site never loses its cards to a GitHub hiccup.
+// On your computer it only warns, and the site builds without them.
+async function portfolioRepos() {
+	try {
+		const repos = await fetchPortfolioRepos(process.env.GITHUB_TOKEN);
+		pointOutProblems(repos);
+		return repos;
+	} catch (error) {
+		if (process.env.CI) throw error;
+		console.warn(`Couldn't read the repos from GitHub: ${error}`);
+		return [];
+	}
+}
+
+// The latest commits of every other ongoing project, read from GitHub, by project id
+// (the repo's name in lowercase). This site's own come from git (latestCommits).
+// They're as recent as the last deploy: after pushing to one of these repos, use "Run
+// workflow" on GitHub (see the README) to show the new commits.
+// Like the repos, a failure stops the deploy but only warns on your computer.
+async function ongoingCommits(
+	repos: PortfolioRepo[],
+): Promise<Record<string, CommitList>> {
+	const siteName = `${GITHUB_USER}.github.io`.toLowerCase();
+	const ongoing = [...repos, ...otherRepos].filter(
+		(repo) =>
+			readTopics(repo.topics).status === "ongoing" &&
+			repo.name.toLowerCase() !== siteName,
+	);
+	const result: Record<string, CommitList> = {};
+	for (const repo of ongoing) {
+		try {
+			const commits = await fetchCommits(
+				repo.url,
+				COMMITS_KEPT + 1,
+				process.env.GITHUB_TOKEN,
+			);
+			result[repo.name.toLowerCase()] = {
+				commits: commits.slice(0, COMMITS_KEPT),
+				wholeHistory:
+					commits.length > 0 && commits.length <= COMMITS_KEPT,
+			};
+		} catch (error) {
+			if (process.env.CI) throw error;
+			console.warn(`Couldn't read the commits of ${repo.name}: ${error}`);
+		}
+	}
+	return result;
+}
+
 const commits = latestCommits();
+const repos = await portfolioRepos();
+const repoCommits = await ongoingCommits(repos);
 
 // base "/" is right for a repo named <username>.github.io.
 // If you deploy from another repo name, change it to "/<repo-name>/".
@@ -48,5 +140,8 @@ export default defineConfig({
 		__WHOLE_HISTORY__: JSON.stringify(
 			commits.length > 0 && commits.length <= COMMITS_KEPT,
 		),
+		// Read in src/data/githubRepos.ts.
+		__PORTFOLIO_REPOS__: JSON.stringify(repos),
+		__REPO_COMMITS__: JSON.stringify(repoCommits),
 	},
 });

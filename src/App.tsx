@@ -2,7 +2,7 @@ import { Route, Routes } from "react-router";
 import { Layout } from "@/components/Layout/Layout";
 import { WelcomeScreen } from "@/components/WelcomeScreen/WelcomeScreen";
 import { ArchivedProjects } from "@/pages/ArchivedProjects/ArchivedProjects";
-import { Introduction } from "@/pages/Introduction/Introduction";
+import { Home } from "@/pages/Home/Home";
 import { NotFound } from "@/pages/NotFound/NotFound";
 import { ProjectPage } from "@/pages/ProjectPage/ProjectPage";
 
@@ -10,12 +10,13 @@ import { ProjectPage } from "@/pages/ProjectPage/ProjectPage";
 // Every route renders inside Layout, which draws the sidebar.
 // The matching page appears in the right-hand panel through <Outlet />.
 // The pages are small, so they all ship in one file: none waits on a download.
+// Integrated projects are bigger and download only when opened (src/projects/registry.ts).
 export default function App() {
 	return (
 		<WelcomeScreen>
 			<Routes>
 				<Route element={<Layout />}>
-					<Route index element={<Introduction />} />
+					<Route index element={<Home />} />
 					<Route
 						path="projects/:projectId"
 						element={<ProjectPage />}
