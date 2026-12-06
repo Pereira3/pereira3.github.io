@@ -117,13 +117,19 @@
 	color: var(--sidebar-text-strong);
 }
 
-/* Bottom row: theme toggle on the left, collapse arrow on the right. */
+/* Bottom row: the light/dark toggle and the color theme picker on the left, collapse arrow on the right. */
 .footer {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: 0.5rem;
 	margin-top: 0.75rem;
+}
+
+.themeButtons {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
 }
 
 .collapseButton svg {
@@ -167,8 +173,9 @@
 		clip: rect(0 0 0 0);
 	}
 
-	/* In the narrow rail, the two buttons stack instead of sitting side by side. */
-	.collapsed .footer {
+	/* In the narrow rail, the buttons stack instead of sitting side by side. */
+	.collapsed .footer,
+	.collapsed .themeButtons {
 		flex-direction: column;
 	}
 
