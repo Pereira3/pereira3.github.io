@@ -7,6 +7,9 @@
 		"react/only-export-components": [
 			"warn",
 			{ "allowConstantExport": true }
-		]
+		],
+		// Off: <svg role="img"> is the right pattern for inline SVG, <output> isn't meant
+		// for loading messages, and the robot check is a deliberate custom checkbox.
+		"jsx-a11y/prefer-tag-over-role": "off"
 	}
 }
