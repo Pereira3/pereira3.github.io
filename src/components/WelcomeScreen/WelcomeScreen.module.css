@@ -7,8 +7,8 @@
   Follows the theme like the rest of the site: a black screen with a white word in dark mode,
   and its mirror, white with a black word, in light mode.
   Timeline: the glow and the fill of the word sweep together from the top left corner
-  to the bottom right one, from 0.4s to 2.8s. The finished screen holds briefly, then fades
-  out over 0.6s, from 3.2s to 3.8s.
+  to the bottom right one, from 0.4s to 2.8s, and the hand pops up and waves from 1.8s
+  to 3.2s. The finished screen holds briefly, then fades out over 0.6s, from 3.2s to 3.8s.
   The sweep's timing lives in the three variables below, shared by the glow and the word,
   so they always move together. If you lengthen the sweep, raise the fade-out delay too,
   and keep FALLBACK_MS in WelcomeScreen.tsx a little longer than the whole animation.
@@ -28,7 +28,7 @@
 }
 
 /*
-  The glow: a gradient from mid gray in the top left corner to the page color in the bottom
+  The glow: a gradient from the theme's accent in the top left corner to the page color in the bottom
   right one. A mask hides it at first and slides away diagonally, so it spreads from corner
   to corner.
 */
@@ -38,8 +38,8 @@
 	inset: 0;
 	background: linear-gradient(
 		135deg,
-		#7f7f7f,
-		light-dark(#bfbfbf, #404040) 40%,
+		var(--accent),
+		var(--rule) 40%,
 		var(--page-bg) 75%
 	);
 	mask-image: linear-gradient(135deg, #000 45%, transparent 55%);
@@ -55,10 +55,19 @@
   fixed) rather than against the word, so the edge of the fill and the edge of the glow
   are always in the same place.
 */
-.word {
+/* "Welcome" and the waving hand, side by side above the glow. */
+.greeting {
 	position: relative; /* sits above the glow */
+	display: flex;
+	align-items: center;
+	gap: 0.2em;
 	margin: 0;
 	font-size: clamp(3.5rem, 14vw, 9rem);
+	line-height: 1;
+}
+
+.word {
+	display: inline-block;
 	font-weight: 750;
 	letter-spacing: -0.04em;
 	line-height: 1;
@@ -73,6 +82,50 @@
 	background-clip: text;
 	animation: fill var(--sweep-duration) var(--sweep-easing) var(--sweep-delay)
 		forwards;
+}
+
+/*
+  The hand pops up as the sweep reaches it (1.8s to 2.2s), then waves twice, pivoting at
+  the wrist, until 3.2s, when the screen starts fading out. The pop-up animates scale and
+  opacity and the wave animates rotate, so the two never fight over the same property.
+  A drawn icon in the text's color, so it matches "Welcome" in every theme.
+*/
+.wave {
+	flex-shrink: 0;
+	width: 0.7em;
+	height: 0.7em;
+	color: var(--text);
+	transform-origin: 50% 90%;
+	opacity: 0;
+	animation:
+		pop-in 400ms cubic-bezier(0.3, 1.5, 0.6, 1) 1.8s forwards,
+		wave 1s ease-in-out 2.2s;
+}
+
+@keyframes pop-in {
+	from {
+		opacity: 0;
+		scale: 0.4;
+	}
+	to {
+		opacity: 1;
+		scale: 1;
+	}
+}
+
+@keyframes wave {
+	0%,
+	100% {
+		rotate: 0deg;
+	}
+	15%,
+	55% {
+		rotate: 16deg;
+	}
+	35%,
+	75% {
+		rotate: -8deg;
+	}
 }
 
 @keyframes spread {
@@ -94,19 +147,39 @@
 	}
 }
 
-/* Visitors who reduce motion see the finished screen, which then fades away. */
+/*
+  Visitors who reduce motion get the same welcome without the sweep: the glow and the
+  filled word fade in (from 0.2s and 0.4s, over 1s), the hand pops up and waves, and the
+  screen fades out from 2.4s to 3s. Fading is fine for people sensitive to motion; it's
+  movement across the screen they avoid. Ends well before FALLBACK_MS in WelcomeScreen.tsx.
+*/
 @media (prefers-reduced-motion: reduce) {
 	.screen {
-		animation-delay: 1.5s;
+		animation-delay: 2.4s;
 	}
 
 	.screen::before {
-		animation: none;
 		mask-position: 0 0;
+		animation: appear 1s ease-out 0.2s both;
 	}
 
 	.word {
-		animation: none;
 		background-position: 0 0;
+		animation: appear 1s ease-out 0.4s both;
+	}
+
+	/*
+	  The hand still pops up and waves, a deliberate exception: it's small, brief and
+	  stays in place. Earlier than in the full version (pop-up at 0.8s, waving from 1.2s
+	  to 2.2s), so it's done before the screen fades out at 2.4s.
+	*/
+	.wave {
+		animation-delay: 0.8s, 1.2s;
+	}
+}
+
+@keyframes appear {
+	from {
+		opacity: 0;
 	}
 }

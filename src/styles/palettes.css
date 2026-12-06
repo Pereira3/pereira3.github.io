@@ -1,0 +1,115 @@
+/*
+  Color themes, other than the default Gray (in index.css), picked with the palette button in the sidebar (ThemePicker.tsx) and saved
+  by public/theme-init.js. Each sets only the base colors; everything else in index.css
+  (sidebar, cards, borders) is made from them, so a theme can't miss a part of the site.
+  Each color is light-dark(light mode, dark mode), so every theme works with the light and
+  dark toggle too.
+
+  Every theme was checked for contrast in both modes, the same way for all of them:
+  text on the page, surfaces and hover backgrounds at least 7:1 (4.5:1 on hovers),
+  muted text at least 4.5:1, and accents, which are never text, at least 3:1.
+  Built from one color scale per theme (50 lightest to 950 darkest):
+    light: page 50, surface white, hover 100, text 950, muted 800, rule 200, accent 600
+    dark:  page 950, surface 900, hover 800, text 50, muted 200, rule 800, accent 400
+  Black and Purple's dark mode are the exceptions, each explained above its block.
+  To add a theme: copy a block, swap in another scale, then add it to src/data/palettes.ts.
+
+  Each block has two selectors. ":root[...]" outranks the Gray defaults in index.css,
+  which come later in the page's styles. The plain one lets ThemePicker put data-palette
+  on each swatch too, so a swatch shows its theme's colors in the current mode.
+*/
+
+/* Black: five grays, ffffff, bfbfbf, 7f7f7f, 404040, 000000. Light mode mirrors dark mode,
+   so each light color is the dark one's opposite in that list (ffffff <-> 000000,
+   bfbfbf <-> 404040, 7f7f7f stays). 7f7f7f is too faint for text on white, so it's only
+   used for accents. */
+:root[data-palette="black"],
+[data-palette="black"] {
+	--page-bg: light-dark(#ffffff, #000000);
+	--surface: light-dark(#ffffff, #000000);
+	--surface-hover: light-dark(#bfbfbf, #404040);
+	--text: light-dark(#000000, #ffffff);
+	--text-muted: light-dark(#404040, #bfbfbf);
+	--rule: light-dark(#bfbfbf, #404040);
+	--accent: #7f7f7f;
+	--accent-soft: light-dark(#404040, #bfbfbf);
+}
+
+/* Blue */
+:root[data-palette="blue"],
+[data-palette="blue"] {
+	--page-bg: light-dark(#eff6ff, #172554);
+	--surface: light-dark(#ffffff, #1e3a8a);
+	--surface-hover: light-dark(#dbeafe, #1e40af);
+	--text: light-dark(#172554, #eff6ff);
+	--text-muted: light-dark(#1e40af, #bfdbfe);
+	--rule: light-dark(#bfdbfe, #1e40af);
+	--accent: light-dark(#2563eb, #60a5fa);
+	--accent-soft: light-dark(#1e40af, #93c5fd);
+}
+
+/* Green */
+:root[data-palette="green"],
+[data-palette="green"] {
+	--page-bg: light-dark(#ecfdf5, #022c22);
+	--surface: light-dark(#ffffff, #064e3b);
+	--surface-hover: light-dark(#d1fae5, #065f46);
+	--text: light-dark(#022c22, #ecfdf5);
+	--text-muted: light-dark(#065f46, #a7f3d0);
+	--rule: light-dark(#a7f3d0, #065f46);
+	--accent: light-dark(#059669, #34d399);
+	--accent-soft: light-dark(#065f46, #6ee7b7);
+}
+
+/* Purple. Dark mode uses deeper purples than the scale (page #140a24, surface #1e1033,
+   hover #2c1a48, rule #3a2860): the scale's 950/900 were too bright for a dark theme. */
+:root[data-palette="purple"],
+[data-palette="purple"] {
+	--page-bg: light-dark(#f5f3ff, #140a24);
+	--surface: light-dark(#ffffff, #1e1033);
+	--surface-hover: light-dark(#ede9fe, #2c1a48);
+	--text: light-dark(#2e1065, #f5f3ff);
+	--text-muted: light-dark(#5b21b6, #ddd6fe);
+	--rule: light-dark(#ddd6fe, #3a2860);
+	--accent: light-dark(#7c3aed, #a78bfa);
+	--accent-soft: light-dark(#5b21b6, #c4b5fd);
+}
+
+/* Rose */
+:root[data-palette="rose"],
+[data-palette="rose"] {
+	--page-bg: light-dark(#fff1f2, #4c0519);
+	--surface: light-dark(#ffffff, #881337);
+	--surface-hover: light-dark(#ffe4e6, #9f1239);
+	--text: light-dark(#4c0519, #fff1f2);
+	--text-muted: light-dark(#9f1239, #fecdd3);
+	--rule: light-dark(#fecdd3, #9f1239);
+	--accent: light-dark(#e11d48, #fb7185);
+	--accent-soft: light-dark(#9f1239, #fda4af);
+}
+
+/* Amber */
+:root[data-palette="amber"],
+[data-palette="amber"] {
+	--page-bg: light-dark(#fffbeb, #451a03);
+	--surface: light-dark(#ffffff, #78350f);
+	--surface-hover: light-dark(#fef3c7, #92400e);
+	--text: light-dark(#451a03, #fffbeb);
+	--text-muted: light-dark(#92400e, #fde68a);
+	--rule: light-dark(#fde68a, #92400e);
+	--accent: light-dark(#d97706, #fbbf24);
+	--accent-soft: light-dark(#92400e, #fcd34d);
+}
+
+/* Teal */
+:root[data-palette="teal"],
+[data-palette="teal"] {
+	--page-bg: light-dark(#f0fdfa, #042f2e);
+	--surface: light-dark(#ffffff, #134e4a);
+	--surface-hover: light-dark(#ccfbf1, #115e59);
+	--text: light-dark(#042f2e, #f0fdfa);
+	--text-muted: light-dark(#115e59, #99f6e4);
+	--rule: light-dark(#99f6e4, #115e59);
+	--accent: light-dark(#0d9488, #2dd4bf);
+	--accent-soft: light-dark(#115e59, #5eead4);
+}

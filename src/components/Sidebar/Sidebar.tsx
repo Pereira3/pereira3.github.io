@@ -5,6 +5,7 @@ import type { LucideIcon } from "lucide-react";
 import { ChevronsLeft, FolderGit2, UserRound, X } from "lucide-react";
 import { categoryIcons } from "@/data/categoryIcons";
 import { archiveCategoriesInUse, ongoingProjects } from "@/data/projects";
+import { ThemePicker } from "@/components/ThemePicker/ThemePicker";
 import { ThemeToggle } from "@/components/ThemeToggle/ThemeToggle";
 import styles from "@/components/Sidebar/Sidebar.module.css";
 
@@ -148,7 +149,10 @@ export function Sidebar({
 			</nav>
 
 			<div className={styles.footer}>
-				<ThemeToggle className={styles.iconButton} />
+				<div className={styles.themeButtons}>
+					<ThemeToggle className={styles.iconButton} />
+					<ThemePicker className={styles.iconButton} />
+				</div>
 				<button
 					type="button"
 					className={`${styles.iconButton} ${styles.collapseButton}`}

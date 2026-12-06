@@ -1,14 +1,15 @@
 @import "./loading.css";
+@import "./palettes.css";
 
 /*
   Design tokens: change colors and sizes here and the whole site follows.
   Each color is written as light-dark(light mode, dark mode).
-  The palette is five grays: ffffff, bfbfbf, 7f7f7f, 404040, 000000. Light mode mirrors
-  dark mode, so each light color is the dark one's opposite in that list (ffffff ↔ 000000,
-  bfbfbf ↔ 404040, 7f7f7f stays). 7f7f7f is too faint for text on white, so it's only
-  used for accents. Shadows are the only extras.
+  The base colors below are the default color theme, Gray, modeled on GitHub's own light
+  and dark themes (#0d1117 is GitHub's dark page). palettes.css holds the others, which
+  replace only these base colors. Every other color is made from them.
 */
-:root {
+:root,
+[data-palette="gray"] {
 	/* Follows the system setting until the visitor picks a theme with the toggle. */
 	color-scheme: light dark;
 
@@ -16,27 +17,31 @@
 		"Bricolage Grotesque Variable", system-ui, -apple-system, "Segoe UI",
 		sans-serif;
 
-	--page-bg: light-dark(#ffffff, #000000);
-	--surface: light-dark(#ffffff, #000000);
-	--surface-hover: light-dark(#bfbfbf, #404040);
-	--text: light-dark(#000000, #ffffff);
-	--text-muted: light-dark(#404040, #bfbfbf);
-	--rule: light-dark(#bfbfbf, #404040);
-	--accent: #7f7f7f;
-	--accent-soft: light-dark(#404040, #bfbfbf);
-	/* Cards share the page's color, so a border outlines them; light mode adds a soft shadow. */
-	--card-border: light-dark(#bfbfbf, #404040);
+	--page-bg: light-dark(#ffffff, #0d1117);
+	--surface: light-dark(#ffffff, #151b23);
+	--surface-hover: light-dark(#eff2f5, #262c36);
+	--text: light-dark(#1f2328, #f0f6fc);
+	--text-muted: light-dark(#59636e, #9198a1);
+	--rule: light-dark(#d1d9e0, #3d444d);
+	--accent: light-dark(#818b98, #656c76);
+	--accent-soft: light-dark(#59636e, #d1d7e0);
+}
+
+/* Made from the base colors above, so they follow whichever color theme is picked. */
+:root {
+	/* Cards are outlined by a border; light mode adds a soft shadow. */
+	--card-border: var(--rule);
 	--card-shadow: light-dark(rgba(0, 0, 0, 0.08), transparent);
 	--card-shadow-hover: light-dark(rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0.45));
 
-	--sidebar-bg: light-dark(#ffffff, #000000);
-	--sidebar-text: light-dark(#404040, #bfbfbf);
-	--sidebar-text-muted: light-dark(#404040, #bfbfbf);
-	--sidebar-text-strong: light-dark(#000000, #ffffff);
-	--sidebar-hover: light-dark(#bfbfbf, #404040);
-	--sidebar-rule: light-dark(#bfbfbf, #404040);
-	--sidebar-border: light-dark(#bfbfbf, #404040);
-	--sidebar-accent: #7f7f7f;
+	--sidebar-bg: var(--page-bg);
+	--sidebar-text: var(--text-muted);
+	--sidebar-text-muted: var(--text-muted);
+	--sidebar-text-strong: var(--text);
+	--sidebar-hover: var(--surface-hover);
+	--sidebar-rule: var(--rule);
+	--sidebar-border: var(--rule);
+	--sidebar-accent: var(--accent);
 	--sidebar-shadow: light-dark(rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.3));
 
 	--sidebar-width: 15rem;

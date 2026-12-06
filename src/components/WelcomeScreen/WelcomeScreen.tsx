@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { AnimationEvent, ReactNode } from "react";
+import { Hand } from "lucide-react";
 import { useTimeout } from "@/hooks/useTimeout";
 import styles from "@/components/WelcomeScreen/WelcomeScreen.module.css";
 
@@ -23,8 +24,8 @@ type WelcomeScreenProps = {
 };
 
 // Shown on top of the site each time a visitor arrives: a glow spreads from the top left
-// corner to the bottom right one while "Welcome" fills in, it holds for a second,
-// then everything fades away to reveal the page underneath.
+// corner to the bottom right one while "Welcome" fills in and a hand pops up beside it
+// and waves, it holds for a moment, then everything fades away to reveal the page.
 export function WelcomeScreen({ children }: WelcomeScreenProps) {
 	const [welcoming, setWelcoming] = useState(justArrived);
 	const [fading, setFading] = useState(false);
@@ -72,7 +73,15 @@ export function WelcomeScreen({ children }: WelcomeScreenProps) {
 					onAnimationStart={handleAnimationStart}
 					onAnimationEnd={handleAnimationEnd}
 				>
-					<p className={styles.word}>Welcome</p>
+					{/* The hand is decorative: screen readers just read "Welcome". */}
+					<p className={styles.greeting}>
+						<span className={styles.word}>Welcome</span>
+						<Hand
+							className={styles.wave}
+							strokeWidth={2.5}
+							aria-hidden="true"
+						/>
+					</p>
 				</div>
 			)}
 		</>
