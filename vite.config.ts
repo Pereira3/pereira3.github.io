@@ -1,6 +1,7 @@
 import { execSync } from "node:child_process";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import type { Plugin } from "vite";
 import { fetchCommits, fetchPortfolioRepos } from "./scripts/githubRepos.ts";
 import type { CommitList } from "./src/data/commits.ts";
 import { GITHUB_USER } from "./src/data/profile.ts";
@@ -121,14 +122,71 @@ async function ongoingCommits(
 	return result;
 }
 
+// Your GitHub profile picture, shown on the Home page. It's downloaded when the site is
+// built and saved with it, so visitors' browsers never contact GitHub; a new picture on
+// GitHub shows after the next deploy. Like the repos, a failure stops the deploy but only
+// warns on your computer, where the page then shows no picture.
+type Avatar = { fileName: string; type: string; data: Buffer };
+
+async function githubAvatar(): Promise<Avatar | null> {
+	try {
+		// GitHub redirects this to the picture itself, 320 pixels wide (shown at up to 176).
+		const response = await fetch(
+			`https://github.com/${GITHUB_USER}.png?size=320`,
+		);
+		if (!response.ok) {
+			throw new Error(
+				`GitHub answered ${response.status} ${response.statusText}`,
+			);
+		}
+		// Usually a JPEG, but a picture uploaded as PNG may stay one.
+		const type = response.headers.get("content-type") ?? "image/jpeg";
+		return {
+			fileName: type === "image/png" ? "avatar.png" : "avatar.jpg",
+			type,
+			data: Buffer.from(await response.arrayBuffer()),
+		};
+	} catch (error) {
+		if (process.env.CI) throw error;
+		console.warn(`Couldn't download your GitHub profile picture: ${error}`);
+		return null;
+	}
+}
+
+// Serves the picture while developing and saves it next to the site when building.
+function avatarFile(avatar: Avatar | null): Plugin {
+	return {
+		name: "github-avatar",
+		configureServer(server) {
+			if (!avatar) return;
+			server.middlewares.use(
+				`/${avatar.fileName}`,
+				(_request, response) => {
+					response.setHeader("Content-Type", avatar.type);
+					response.end(avatar.data);
+				},
+			);
+		},
+		generateBundle() {
+			if (!avatar) return;
+			this.emitFile({
+				type: "asset",
+				fileName: avatar.fileName,
+				source: avatar.data,
+			});
+		},
+	};
+}
+
 const commits = latestCommits();
 const repos = await portfolioRepos();
 const repoCommits = await ongoingCommits(repos);
+const avatar = await githubAvatar();
 
 // base "/" is right for a repo named <username>.github.io.
 // If you deploy from another repo name, change it to "/<repo-name>/".
 export default defineConfig({
-	plugins: [react()],
+	plugins: [react(), avatarFile(avatar)],
 	base: "/",
 	resolve: {
 		tsconfigPaths: true,
@@ -143,5 +201,7 @@ export default defineConfig({
 		// Read in src/data/githubRepos.ts.
 		__PORTFOLIO_REPOS__: JSON.stringify(repos),
 		__REPO_COMMITS__: JSON.stringify(repoCommits),
+		// Read in src/data/avatar.ts.
+		__AVATAR__: JSON.stringify(avatar ? `/${avatar.fileName}` : null),
 	},
 });
