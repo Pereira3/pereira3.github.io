@@ -48,7 +48,8 @@ npm run format    # format
 ### Updating the site
 
 Every commit to this repo rebuilds and deploys the site. Changes made in your other repos
-(a new description or topics, a new "portfolio" repo, new commits in an ongoing project)
+(a new description or topics, a new "portfolio" repo, new commits in an ongoing project,
+a new profile picture)
 only show after the next deploy, so to pick them up without committing here:
 
 1. Open this repo on GitHub and go to the **Actions** tab.

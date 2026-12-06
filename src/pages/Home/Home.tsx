@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { LucideIcon } from "lucide-react";
 import { AppWindow, ArrowRight, FolderGit2 } from "lucide-react";
 import { FaGithub } from "react-icons/fa6";
+import { avatarUrl } from "@/data/avatar";
 import { profile } from "@/data/profile";
 import {
 	archiveCategoriesInUse,
@@ -66,33 +67,48 @@ export function Home() {
 		<article>
 			<title>{pageTitle()}</title>
 
-			<h1 className={styles.name}>{profile.name}</h1>
-			<p className={styles.role}>{profile.role}</p>
+			{/* The profile picture on the left, the name, introduction and links beside it. */}
+			<header className={styles.hero}>
+				{avatarUrl && (
+					// Decorative: the name is right beside it, in the heading.
+					<img
+						className={styles.avatar}
+						src={avatarUrl}
+						alt=""
+						width={176}
+						height={176}
+					/>
+				)}
+				<div className={styles.heroText}>
+					<h1 className={styles.name}>{profile.name}</h1>
+					<p className={styles.role}>{profile.role}</p>
 
-			<p className={styles.intro}>{profile.intro}</p>
+					<p className={styles.intro}>{profile.intro}</p>
 
-			<div className={styles.links}>
-				<a
-					className={styles.iconLink}
-					href={profile.githubUrl}
-					target="_blank"
-					rel="noreferrer"
-					aria-label="GitHub (opens in a new tab)"
-					title="GitHub"
-				>
-					<FaGithub size={22} aria-hidden="true" />
-				</a>
-				<a
-					className={`${styles.iconLink} ${styles.textLink}`}
-					href={profile.mvgUrl}
-					target="_blank"
-					rel="noreferrer"
-					aria-label="MVG (opens in a new tab)"
-					title="MVG"
-				>
-					<span className={styles.linkText}>MVG</span>
-				</a>
-			</div>
+					<div className={styles.links}>
+						<a
+							className={styles.iconLink}
+							href={profile.githubUrl}
+							target="_blank"
+							rel="noreferrer"
+							aria-label="GitHub (opens in a new tab)"
+							title="GitHub"
+						>
+							<FaGithub size={22} aria-hidden="true" />
+						</a>
+						<a
+							className={`${styles.iconLink} ${styles.textLink}`}
+							href={profile.mvgUrl}
+							target="_blank"
+							rel="noreferrer"
+							aria-label="MVG (opens in a new tab)"
+							title="MVG"
+						>
+							<span className={styles.linkText}>MVG</span>
+						</a>
+					</div>
+				</div>
+			</header>
 
 			<section className={styles.section} aria-labelledby={experienceId}>
 				<h2 className={styles.sectionTitle} id={experienceId}>

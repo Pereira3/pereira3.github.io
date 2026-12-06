@@ -1,3 +1,33 @@
+/* The profile picture beside the name and introduction; on narrow screens, above them. */
+.hero {
+	display: flex;
+	align-items: center;
+	gap: clamp(1.5rem, 4vw, 3rem);
+}
+
+.heroText {
+	flex: 1;
+	min-width: 0;
+}
+
+.avatar {
+	flex-shrink: 0;
+	width: clamp(7rem, 15vw, 11rem);
+	height: auto;
+	aspect-ratio: 1;
+	border: 1px solid var(--card-border);
+	border-radius: 50%;
+	object-fit: cover;
+	box-shadow: 0 6px 20px var(--card-shadow);
+}
+
+@media (max-width: 40rem) {
+	.hero {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+}
+
 .name {
 	font-size: clamp(2.75rem, 8vw, 4.75rem);
 	font-weight: 750;
