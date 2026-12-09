@@ -10,15 +10,85 @@
 	min-width: 0;
 }
 
-.avatar {
+/* The picture, with the "Skelfies" button centered below it. */
+.pictureColumn {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 1rem;
 	flex-shrink: 0;
+}
+
+.frame {
+	position: relative;
 	width: clamp(7rem, 15vw, 11rem);
-	height: auto;
 	aspect-ratio: 1;
 	border: 1px solid var(--card-border);
 	border-radius: 50%;
-	object-fit: cover;
+	background: var(--surface);
 	box-shadow: 0 6px 20px var(--card-shadow);
+	overflow: hidden;
+}
+
+.avatar {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+/* Still downloading: hidden, description included, until it's ready to fade in. */
+.loadingPicture {
+	opacity: 0;
+}
+
+/*
+  A ring with one bright side, turning in the middle of the circle. It waits 150ms
+  before appearing, so a picture that loads at once doesn't flash it.
+*/
+.spinner {
+	position: absolute;
+	inset: 0;
+	width: 2rem;
+	height: 2rem;
+	margin: auto;
+	border: 3px solid var(--rule);
+	border-top-color: var(--accent-soft);
+	border-radius: 50%;
+	opacity: 0;
+	animation:
+		spinner-appear 1ms linear 150ms forwards,
+		spin 800ms linear infinite;
+}
+
+@keyframes spinner-appear {
+	to {
+		opacity: 1;
+	}
+}
+
+@keyframes spin {
+	to {
+		rotate: 1turn;
+	}
+}
+
+/* Visitors who reduce motion get a ring that gently pulses instead of turning. */
+@media (prefers-reduced-motion: reduce) {
+	.spinner {
+		animation:
+			spinner-appear 1ms linear 150ms forwards,
+			pulse 1.6s ease-in-out 150ms infinite alternate;
+	}
+}
+
+@keyframes pulse {
+	from {
+		opacity: 1;
+	}
+	to {
+		opacity: 0.35;
+	}
 }
 
 @media (max-width: 40rem) {
@@ -28,7 +98,24 @@
 	}
 }
 
+/* The text and picture shown after "Tó", "Return" or "Skelfies". */
+.fadeIn {
+	animation: fade-in 300ms ease both;
+}
+
+@keyframes fade-in {
+	from {
+		opacity: 0;
+	}
+}
+
 .name {
+	/*
+	  At this size the font leaves a small gap before the first letter (about 5px before
+	  the "R"), so the heading looked indented next to the text below. Pulling it left by
+	  that much lines the letters up with the text.
+	*/
+	margin-left: -0.065em;
 	font-size: clamp(2.75rem, 8vw, 4.75rem);
 	font-weight: 750;
 	line-height: 1;
@@ -50,6 +137,7 @@
 /* The row of profile links below the introduction: GitHub, MVG. */
 .links {
 	display: flex;
+	flex-wrap: wrap; /* on narrow phones, a button that doesn't fit goes to a new line */
 	gap: 0.75rem;
 	margin-top: 1.5rem;
 }
@@ -92,6 +180,12 @@
 	opacity: 0;
 	transition: opacity 260ms ease;
 	pointer-events: none;
+}
+
+/* "Tó" and "Skelfies": buttons styled like the links. */
+.button {
+	font: inherit;
+	cursor: pointer;
 }
 
 /* MVG: as wide as its text needs. */
