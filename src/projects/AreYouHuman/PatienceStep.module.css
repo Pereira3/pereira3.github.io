@@ -44,9 +44,3 @@
 		rotate: -2deg;
 	}
 }
-
-@media (prefers-reduced-motion: reduce) {
-	.button {
-		animation: none;
-	}
-}

@@ -1,11 +1,18 @@
 import { useSyncExternalStore } from "react";
 import { Moon, Sun } from "lucide-react";
+import { fadeColors } from "@/utils/fadeColors";
 
 type Theme = "light" | "dark";
 
 // Same key as public/theme-init.js, which applies the saved theme before React starts.
 const THEME_KEY = "theme";
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+// The sweep needs view transitions and CSS masks. Browsers without them get a
+// cross-fade instead.
+const canSweep = CSS.supports(
+	"mask-image",
+	"linear-gradient(#000, transparent)",
+);
 
 // The theme on screen right now: the visitor's choice, or else the system setting.
 // The data-theme attribute on <html> is the one place the choice is kept.
@@ -39,7 +46,22 @@ export function ThemeToggle({ className }: ThemeToggleProps) {
 
 	function toggleTheme() {
 		const next: Theme = theme === "dark" ? "light" : "dark";
-		document.documentElement.dataset.theme = next;
+		const root = document.documentElement;
+		const apply = () => {
+			root.dataset.theme = next;
+		};
+		if (!document.startViewTransition || !canSweep) {
+			fadeColors(apply);
+		} else {
+			// The new theme spreads diagonally across the page, like the welcome screen:
+			// from the top left corner for light, from the bottom right for dark. The
+			// styles are in index.css.
+			root.dataset.themeSweep = next;
+			const transition = document.startViewTransition(apply);
+			void transition.finished.finally(() => {
+				delete root.dataset.themeSweep;
+			});
+		}
 		try {
 			localStorage.setItem(THEME_KEY, next);
 		} catch {

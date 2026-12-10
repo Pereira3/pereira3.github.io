@@ -11,7 +11,7 @@ things I build, from current experiments to finished personal and university wor
 - **Archived projects**: finished personal and university work.
 
 You can switch between light and dark mode and pick a color theme from the buttons at the
-bottom of the sidebar. The site also follows your system's reduce motion setting.
+bottom of the sidebar.
 
 **Privacy**: there are no cookies, analytics or trackers. The only things saved are your
 theme, color theme and sidebar choices, in your own browser, and nothing you do on the site

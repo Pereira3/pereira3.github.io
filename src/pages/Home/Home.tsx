@@ -145,6 +145,12 @@ export function Home() {
 								width={176}
 								height={176}
 								onLoad={() => setLoadedSrc(picture.src)}
+								// A picture already in the browser's cache can finish before
+								// React listens for it: then it's ready as soon as it's drawn.
+								ref={(img) => {
+									if (img?.complete && img.naturalWidth)
+										setLoadedSrc(picture.src);
+								}}
 								// A picture that fails to load still ends the spinner.
 								onError={() => setLoadedSrc(picture.src)}
 							/>

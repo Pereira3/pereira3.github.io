@@ -57,11 +57,66 @@
 :root[data-theme="dark"] {
 	color-scheme: dark;
 }
+/* Light and dark switch (ThemeToggle sets data-theme-sweep while it runs). The new theme
+   spreads diagonally across the page with the same soft edge and easing as the welcome
+   screen's glow: from the top left corner to the bottom right one for light, and back
+   for dark. The mask is a diagonal gradient three times the page's size, opaque on one
+   side; sliding it reveals the new theme. */
+:root {
+	--theme-sweep-duration: 1200ms;
+	--theme-sweep-easing: cubic-bezier(0.4, 0, 0.6, 1);
+}
 
-@media (prefers-reduced-motion: reduce) {
-	:root {
-		--speed: 0ms;
+:root[data-theme-sweep]::view-transition-old(root),
+:root[data-theme-sweep]::view-transition-new(root) {
+	animation: none;
+	mix-blend-mode: normal;
+}
+
+:root[data-theme-sweep]::view-transition-new(root) {
+	mask-image: linear-gradient(135deg, #000 45%, transparent 55%);
+	mask-size: 300% 300%;
+	mask-repeat: no-repeat;
+	animation: theme-sweep var(--theme-sweep-duration) var(--theme-sweep-easing)
+		both;
+}
+
+:root[data-theme-sweep="dark"]::view-transition-new(root) {
+	mask-image: linear-gradient(315deg, #000 45%, transparent 55%);
+	animation-name: theme-sweep-back;
+}
+
+@keyframes theme-sweep {
+	from {
+		mask-position: 100% 100%;
 	}
+	to {
+		mask-position: 0 0;
+	}
+}
+
+@keyframes theme-sweep-back {
+	from {
+		mask-position: 0 0;
+	}
+	to {
+		mask-position: 100% 100%;
+	}
+}
+
+/* Older browsers without view transitions: fadeColors adds this class for a moment so
+   every color eases to the new theme instead of jumping. */
+.colors-fading,
+.colors-fading *,
+.colors-fading *::before,
+.colors-fading *::after {
+	transition:
+		background-color 400ms ease,
+		color 400ms ease,
+		border-color 400ms ease,
+		fill 400ms ease,
+		stroke 400ms ease,
+		box-shadow 400ms ease !important;
 }
 
 *,

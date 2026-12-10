@@ -12,8 +12,7 @@
 
 /*
   Centered on its position, and shrinks to nothing over the time it can be hit
-  (animation-duration is set per circle). The shrinking is the game itself, so it
-  stays on for visitors who reduce motion.
+  (animation-duration is set per circle). The shrinking is the game itself.
 */
 .circle {
 	position: absolute;
@@ -26,6 +25,11 @@
 	box-shadow: 0 0 0 3px var(--accent);
 	translate: -50% -50%;
 	animation: shrink linear forwards;
+	/* Drawn once as a single layer that the browser then only shrinks. Without this,
+	   at display scaling like 125% or 150%, the browser could redraw the shrinking
+	   circle in pieces, and the seams between them flickered as a "+" inside it. */
+	will-change: scale;
+	backface-visibility: hidden;
 }
 
 @keyframes shrink {

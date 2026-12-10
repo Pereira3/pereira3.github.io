@@ -58,11 +58,3 @@
 		opacity: 0;
 	}
 }
-
-/* For visitors who reduce motion: the text appears at once, without moving. */
-@media (prefers-reduced-motion: reduce) {
-	.loading-text {
-		animation: none;
-		mask-image: none;
-	}
-}

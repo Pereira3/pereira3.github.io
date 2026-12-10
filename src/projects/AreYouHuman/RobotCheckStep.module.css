@@ -69,13 +69,3 @@
 	font-size: 0.6875rem;
 	color: var(--text-muted);
 }
-
-@media (prefers-reduced-motion: reduce) {
-	.spinner {
-		animation-duration: 2s;
-	}
-
-	.tick {
-		animation: none;
-	}
-}

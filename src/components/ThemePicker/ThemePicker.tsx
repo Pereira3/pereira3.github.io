@@ -3,6 +3,7 @@ import { Check, Palette } from "lucide-react";
 import { DEFAULT_PALETTE, palettes } from "@/data/palettes";
 import type { PaletteId } from "@/data/palettes";
 import styles from "@/components/ThemePicker/ThemePicker.module.css";
+import { fadeColors } from "@/utils/fadeColors";
 
 // Same key as public/theme-init.js, which applies the saved color theme before React starts.
 const PALETTE_KEY = "palette";
@@ -29,9 +30,13 @@ function subscribe(onChange: () => void) {
 }
 
 // Shows a color theme and remembers it for the next visit.
+// The colors cross-fade from the old theme to the new one.
 function choosePalette(id: PaletteId) {
-	if (id === DEFAULT_PALETTE) delete document.documentElement.dataset.palette;
-	else document.documentElement.dataset.palette = id;
+	fadeColors(() => {
+		if (id === DEFAULT_PALETTE)
+			delete document.documentElement.dataset.palette;
+		else document.documentElement.dataset.palette = id;
+	});
 	try {
 		localStorage.setItem(PALETTE_KEY, id);
 	} catch {
