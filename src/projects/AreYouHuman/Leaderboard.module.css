@@ -1,0 +1,174 @@
+/* The "Save my score" panel on the final screen: sign in or create an account,
+   confirm the signed-in player, or the saved message. */
+.panel {
+	display: grid;
+	gap: 0.625rem;
+	width: min(100%, 22rem);
+	text-align: center;
+}
+
+/* The account form's labels sit above their fields, on the left. */
+.label {
+	font-weight: 650;
+	text-align: left;
+}
+
+.input {
+	min-width: 0;
+	padding: 0.7rem 0.875rem;
+	border: 1px solid var(--rule);
+	border-radius: 10px;
+	background: var(--page-bg);
+	color: var(--text);
+	font: inherit;
+}
+
+.input:focus-visible {
+	border-color: var(--accent);
+	outline-offset: 1px;
+}
+
+.done {
+	font-weight: 650;
+}
+
+.problem {
+	font-size: 0.875rem;
+	font-weight: 600;
+	color: var(--text);
+}
+
+.hint,
+.note,
+.empty {
+	font-size: 0.875rem;
+	color: var(--text-muted);
+}
+
+.board {
+	display: grid;
+	width: 100%;
+	text-align: left;
+	align-content: start;
+	gap: 0.5rem;
+	padding: 0.875rem;
+	border: 1px solid var(--rule);
+	border-radius: 10px;
+	background: var(--page-bg);
+}
+
+.title {
+	font-size: 0.9375rem;
+	font-weight: 700;
+}
+
+.list {
+	display: grid;
+	gap: 0.25rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* Rank, name and value on one line; a long name is cut with "…" before the value. */
+.entry {
+	display: grid;
+	grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+	gap: 0.5rem;
+	font-size: 0.875rem;
+}
+
+.rank {
+	color: var(--text-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.value {
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
+/* One tab per list, across the top of the leaderboard. */
+.tabBar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem;
+	width: 100%;
+	padding: 0.25rem;
+	border: 1px solid var(--rule);
+	border-radius: 10px;
+}
+
+.listTab {
+	flex: 1;
+	padding: 0.5rem 0.625rem;
+	border-radius: 7px;
+	color: var(--text-muted);
+	font: inherit;
+	font-size: 0.875rem;
+	font-weight: 600;
+	white-space: nowrap;
+	transition:
+		background-color var(--speed),
+		color var(--speed);
+}
+
+.listTab:hover {
+	color: var(--text);
+}
+
+.listTab[aria-selected="true"] {
+	background: var(--button-bg);
+	color: var(--button-text);
+}
+
+/* Where this run places, under the top 10. */
+.yours {
+	padding-top: 0.5rem;
+	border-top: 1px dashed var(--rule);
+}
+
+.yours .entry {
+	font-weight: 650;
+	color: var(--accent);
+}
+
+/* "Create a new account?": a native modal dialog over the page. */
+.dialog {
+	width: min(calc(100% - 2rem), 24rem);
+	padding: 1.5rem;
+	border: 1px solid var(--card-border);
+	border-radius: 16px;
+	background: var(--surface);
+	color: var(--text);
+	box-shadow: 0 18px 40px var(--card-shadow-hover);
+	text-align: center;
+}
+
+.dialog[open] {
+	display: grid;
+	gap: 0.75rem;
+}
+
+.dialog::backdrop {
+	background: rgb(0 0 0 / 0.55);
+}
+
+.dialogTitle {
+	font-size: 1.25rem;
+	font-weight: 700;
+}
+
+.dialogButtons {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 0.5rem;
+	margin-top: 0.25rem;
+}

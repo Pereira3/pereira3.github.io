@@ -9,13 +9,28 @@ things I build, from current experiments to finished personal and university wor
 - **Integrated projects**: projects that run right in the browser, like _Are You Human?_.
 - **Ongoing projects**: what I'm working on now, each with its latest changes.
 - **Archived projects**: finished personal and university work.
+- **Account**: the account for _Are You Human?_'s leaderboard, under the person button at the
+  bottom of the sidebar.
 
 You can switch between light and dark mode and pick a color theme from the buttons at the
 bottom of the sidebar.
 
 **Privacy**: there are no cookies, analytics or trackers. The only things saved are your
-theme, color theme and sidebar choices, in your own browser, and nothing you do on the site
-is sent anywhere.
+theme, color theme and sidebar choices, in your own browser. The one exception is _Are You
+Human?_'s leaderboard, stored with [Supabase](https://supabase.com):
+
+- Opening the leaderboard loads it from there. It shows only usernames and scores.
+- Starting and finishing a run sends those two moments to Supabase, with nothing about
+  you, so it can time the run itself and saved times can't be faked. They're deleted
+  after a day, or when the run is saved.
+- Saving a score needs an account: a username and a password, no email. Supabase stores
+  the password hashed, so nobody can read it. The run's results (total time, typing speed,
+  3-second hold) are saved under that username.
+- Once you sign in, your browser keeps a sign-in token so you stay signed in. Sign out
+  removes it.
+- _Delete my account_, on the Account page, removes your account and all your scores.
+
+Nothing else you do on the site is sent anywhere.
 
 Built with React, TypeScript and Vite, and hosted on GitHub Pages.
 

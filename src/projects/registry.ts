@@ -27,6 +27,6 @@ export const integratedProjects: Record<string, IntegratedProject> = {
 		),
 		title: "Are You Human?",
 		madeWithAi: true,
-		note: "No data is collected. The only information used is what your browser already gives away to every website, like its language, clock and system. It's never saved, not even in your browser's storage: it's used for the questions, then thrown away.",
+		note: "Nothing you do while playing is collected. The questions use only what your browser already tells every website, like its language, clock and system, and forget it straight away. The leaderboard is the one exception: starting and finishing a run sends just those two moments to Supabase, with nothing about you, so saved times can't be faked, and opening it loads the lists from there. Only if you choose to save a score are your username, password (stored scrambled, unreadable even to me) and results kept. You can delete your account and scores at any time.",
 	},
 };

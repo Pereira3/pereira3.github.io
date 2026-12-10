@@ -60,7 +60,7 @@ function wordsPerMinute(characters: number, ms: number): number {
 
 // A 2D race against a bot: every character typed correctly moves your car forward.
 // Finish the phrases and cross the line before the bot does, or the step fails.
-export function TypingRaceStep({ pass, fail, removeTimer }: StepProps) {
+export function TypingRaceStep({ pass, fail, removeTimer, record }: StepProps) {
 	const [phrases] = useState(() => shuffle(PHRASES).slice(0, PHRASE_COUNT));
 	const [phase, setPhase] = useState<Phase>("ready");
 	const [index, setIndex] = useState(0); // the phrase being typed
@@ -118,6 +118,7 @@ export function TypingRaceStep({ pass, fail, removeTimer }: StepProps) {
 		}
 
 		if (fuel + right >= raceLength) {
+			record({ typingWpm: wordsPerMinute(raceLength, time - startedAt) });
 			setTyped(value);
 			setPhase("won");
 		} else if (value.toLowerCase() === phrase) {
