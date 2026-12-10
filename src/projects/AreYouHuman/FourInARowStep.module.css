@@ -1,0 +1,70 @@
+/* The frame: seven columns side by side, each one a button holding six holes. */
+.board {
+	display: grid;
+	grid-template-columns: repeat(7, 1fr);
+	gap: 0.3rem;
+	width: min(100%, 22rem);
+	padding: 0.5rem;
+	border-radius: 12px;
+	background: var(--accent);
+	overflow: hidden;
+}
+
+.column {
+	display: grid;
+	gap: 0.3rem;
+	padding: 0.15rem;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	transition: background-color var(--speed);
+}
+
+.column:hover:not([aria-disabled="true"]) {
+	background: rgba(255, 255, 255, 0.18);
+}
+
+.column[aria-disabled="true"] {
+	cursor: default;
+}
+
+/* A hole shows the page through the frame. A disc is drawn on top of it as its own
+   layer, so the hole stays in place while the disc drops in. */
+.cell {
+	position: relative;
+	aspect-ratio: 1;
+	border-radius: 50%;
+	background: var(--page-bg);
+}
+
+.cell[data-disc="you"]::after,
+.cell[data-disc="bot"]::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: 50%;
+	animation: fall calc(120ms + var(--fall) * 45ms)
+		cubic-bezier(0.5, 0, 0.8, 1) both;
+}
+
+.cell[data-disc="you"]::after {
+	background: #ff5c5c;
+}
+
+.cell[data-disc="bot"]::after {
+	background: #ffd84d;
+}
+
+/* The four discs of the winning line get a ring. */
+.cell[data-winning="true"] {
+	box-shadow:
+		0 0 0 3px var(--page-bg),
+		0 0 0 5px var(--text);
+}
+
+/* A disc drops in from above the board, further for lower holes. */
+@keyframes fall {
+	from {
+		translate: 0 calc(var(--fall) * -115%);
+	}
+}

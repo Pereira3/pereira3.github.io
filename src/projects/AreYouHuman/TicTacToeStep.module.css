@@ -1,0 +1,54 @@
+.board {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 0.5rem;
+	width: min(100%, 15rem);
+}
+
+.square {
+	display: grid;
+	place-items: center;
+	aspect-ratio: 1;
+	padding: 0;
+	border: 1px solid var(--rule);
+	border-radius: 10px;
+	background: var(--page-bg);
+	transition:
+		border-color var(--speed),
+		background-color var(--speed);
+}
+
+.square:hover:not([aria-disabled="true"]) {
+	border-color: var(--accent);
+	background: var(--surface-hover);
+}
+
+.square[aria-disabled="true"] {
+	cursor: default;
+}
+
+/* The three squares of the winning line light up. */
+.square[data-winning="true"] {
+	border-color: var(--accent);
+	background: var(--accent-soft);
+}
+
+.x,
+.o {
+	animation: place 200ms cubic-bezier(0.3, 1.5, 0.6, 1) both;
+}
+
+.x {
+	color: var(--text);
+}
+
+.o {
+	color: var(--accent);
+}
+
+@keyframes place {
+	from {
+		opacity: 0;
+		scale: 0.4;
+	}
+}

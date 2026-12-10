@@ -1,0 +1,105 @@
+.field {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: 0.5rem;
+	width: min(100%, 22rem);
+}
+
+/* One place in the field: a chest, or a mound of dirt with a chest under it. */
+.spot {
+	display: grid;
+	place-items: center;
+	aspect-ratio: 1;
+	padding: 0.25rem;
+	border: 1px solid var(--rule);
+	border-radius: 10px;
+	background: var(--page-bg);
+	color: inherit;
+	transition:
+		border-color var(--speed),
+		background-color var(--speed);
+}
+
+.spot:hover:not([aria-disabled="true"]) {
+	border-color: var(--accent);
+	background: var(--surface-hover);
+}
+
+.spot[aria-disabled="true"] {
+	cursor: default;
+}
+
+/* The dirt: a rounded heap that shrinks with every dig. */
+.mound {
+	display: grid;
+	place-items: center;
+	width: 85%;
+	height: 55%;
+	margin-top: 30%;
+	border-radius: 50% 50% 12% 12% / 80% 80% 20% 20%;
+	background: radial-gradient(circle at 40% 30%, #a0764a, #6e4b2a 70%);
+	transition: scale 150ms ease;
+}
+
+.shovel {
+	color: #f3e5cf;
+	translate: 0 -10%;
+}
+
+.chest {
+	position: relative;
+	display: grid;
+	place-items: center;
+	width: 100%;
+}
+
+.picture {
+	width: 85%;
+}
+
+.wood {
+	fill: #a8632c;
+	stroke: #5c3414;
+	stroke-width: 2;
+}
+
+.band {
+	fill: #d9a53b;
+}
+
+.lock {
+	fill: #e8bf4f;
+	stroke: #5c3414;
+	stroke-width: 1.5;
+}
+
+.lidOpen {
+	fill: #7a4519;
+	stroke: #5c3414;
+	stroke-width: 2;
+}
+
+/* An opened chest that wasn't the one fades back. */
+.chest[data-open="true"] {
+	opacity: 0.55;
+}
+
+.chest[data-open="true"]:has(.coin) {
+	opacity: 1;
+}
+
+.coin {
+	position: absolute;
+	top: 6%;
+	color: #e8b400;
+	filter: drop-shadow(0 0 6px rgba(255, 200, 0, 0.8));
+	animation: rise 500ms cubic-bezier(0.3, 1.5, 0.6, 1) both;
+}
+
+@keyframes rise {
+	from {
+		opacity: 0;
+		translate: 0 40%;
+		scale: 0.5;
+	}
+}

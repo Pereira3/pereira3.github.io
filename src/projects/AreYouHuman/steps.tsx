@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Cookie } from "lucide-react";
 import { ColorWordStep } from "@/projects/AreYouHuman/ColorWordStep";
 import { DistortedTextStep } from "@/projects/AreYouHuman/DistortedTextStep";
+import { FourInARowStep } from "@/projects/AreYouHuman/FourInARowStep";
 import { HoldStep } from "@/projects/AreYouHuman/HoldStep";
 import { ImageGridStep } from "@/projects/AreYouHuman/ImageGridStep";
 import { LocalTimeStep } from "@/projects/AreYouHuman/LocalTimeStep";
@@ -13,7 +14,10 @@ import type { Question } from "@/projects/AreYouHuman/QuestionStep";
 import { ReactionStep } from "@/projects/AreYouHuman/ReactionStep";
 import { RobotCheckStep } from "@/projects/AreYouHuman/RobotCheckStep";
 import { RotateStep } from "@/projects/AreYouHuman/RotateStep";
+import { TicTacToeStep } from "@/projects/AreYouHuman/TicTacToeStep";
+import { TreasureStep } from "@/projects/AreYouHuman/TreasureStep";
 import { TypingRaceStep } from "@/projects/AreYouHuman/TypingRaceStep";
+import { UrinalStep } from "@/projects/AreYouHuman/UrinalStep";
 import { pick, shuffle } from "@/projects/AreYouHuman/random";
 import {
 	ADULT_MISCALCULATED,
@@ -317,6 +321,26 @@ export const steps: Step[] = [
 		id: "typing-race",
 		seconds: 25, // to read and start typing; once the race starts, the bot is the clock
 		render: (props) => <TypingRaceStep {...props} />,
+	},
+	{
+		id: "treasure",
+		seconds: 40, // two rounds of up to 12 chests, two of them buried
+		render: (props) => <TreasureStep {...props} />,
+	},
+	{
+		id: "tic-tac-toe",
+		seconds: 60, // room for a draw or a lost game before the win
+		render: (props) => <TicTacToeStep {...props} />,
+	},
+	{
+		id: "four-in-a-row",
+		seconds: 120, // longer games, with room for a draw or a lost one
+		render: (props) => <FourInARowStep {...props} />,
+	},
+	{
+		id: "urinal",
+		seconds: 30, // three rows of urinals
+		render: (props) => <UrinalStep {...props} />,
 	},
 ];
 
