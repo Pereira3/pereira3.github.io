@@ -73,24 +73,6 @@
 	}
 }
 
-/* Visitors who reduce motion get a ring that gently pulses instead of turning. */
-@media (prefers-reduced-motion: reduce) {
-	.spinner {
-		animation:
-			spinner-appear 1ms linear 150ms forwards,
-			pulse 1.6s ease-in-out 150ms infinite alternate;
-	}
-}
-
-@keyframes pulse {
-	from {
-		opacity: 1;
-	}
-	to {
-		opacity: 0.35;
-	}
-}
-
 @media (max-width: 40rem) {
 	.hero {
 		flex-direction: column;
@@ -233,15 +215,6 @@
 .iconLink:focus-visible .linkText {
 	background-size: 100% 2px;
 }
-
-/* Visitors who reduce motion keep the shadow, outline and underline, without the movement. */
-@media (prefers-reduced-motion: reduce) {
-	.iconLink:hover,
-	.iconLink:focus-visible {
-		transform: none;
-	}
-}
-
 .section {
 	margin-top: 3rem;
 }
@@ -385,16 +358,4 @@
 	transition:
 		transform var(--speed),
 		color var(--speed);
-}
-
-/* Visitors who reduce motion keep the shadow, outline and underline, without the movement. */
-@media (prefers-reduced-motion: reduce) {
-	.shortcut:hover,
-	.shortcut:focus-visible,
-	.shortcut:hover .shortcutTitle,
-	.shortcut:focus-visible .shortcutTitle,
-	.shortcut:hover .shortcutArrow,
-	.shortcut:focus-visible .shortcutArrow {
-		transform: none;
-	}
 }

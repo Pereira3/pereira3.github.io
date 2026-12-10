@@ -78,17 +78,6 @@
 	transform: scale(1.04);
 	background-size: 100% 2px;
 }
-
-/* Visitors who reduce motion keep the shadow and outline, without the movement. */
-@media (prefers-reduced-motion: reduce) {
-	.card:hover,
-	.card:has(:focus-visible),
-	.card:hover .title,
-	.card:has(:focus-visible) .title {
-		transform: none;
-	}
-}
-
 .heading {
 	display: flex;
 	align-items: baseline;

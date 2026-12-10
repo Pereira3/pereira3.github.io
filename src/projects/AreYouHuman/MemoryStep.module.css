@@ -46,9 +46,3 @@
 	font-size: 0.875rem;
 	font-weight: 600;
 }
-
-@media (prefers-reduced-motion: reduce) {
-	.square[data-lit="true"] {
-		scale: 1;
-	}
-}
