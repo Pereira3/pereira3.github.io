@@ -1,0 +1,91 @@
+/* The bathroom wall: tiles drawn with two faint grids, and the urinals in a row. */
+.wall {
+	display: flex;
+	justify-content: center;
+	gap: 0.25rem;
+	width: 100%;
+	padding: 2rem 0.5rem 0;
+	border: 1px solid var(--rule);
+	border-radius: 10px;
+	background:
+		linear-gradient(var(--rule) 1px, transparent 1px) 0 0 / 100% 1.5rem,
+		linear-gradient(90deg, var(--rule) 1px, transparent 1px) 0 0 / 1.5rem
+			100%,
+		var(--page-bg);
+}
+
+/* One place at the wall: the urinal, and the person standing at it, if any. */
+.spot {
+	position: relative;
+	display: grid;
+	flex: 1;
+	max-width: 3.5rem;
+	padding: 0 0 0.25rem;
+	border: 0;
+	border-radius: 8px 8px 0 0;
+	background: transparent;
+	transition: background-color var(--speed);
+}
+
+.spot:hover:not([aria-disabled="true"]) {
+	background: var(--surface-hover);
+}
+
+.spot[aria-disabled="true"] {
+	cursor: default;
+}
+
+.spot[data-result="right"] {
+	background: rgba(70, 200, 120, 0.25);
+}
+
+.spot[data-result="wrong"] {
+	background: rgba(229, 72, 77, 0.25);
+}
+
+.urinal {
+	width: 100%;
+}
+
+.pipe {
+	fill: #9aa4b2;
+}
+
+.porcelain {
+	fill: #f4f6f8;
+	stroke: #b9c1cc;
+	stroke-width: 1.5;
+}
+
+.bowl {
+	fill: #dde3ea;
+}
+
+/* The person stands in front of the urinal, taller than it, so the head shows above
+   it. Placed on top rather than in the flow, so every spot stays the same height. */
+.person {
+	position: absolute;
+	left: 7.5%;
+	bottom: 0;
+	width: 85%;
+	animation: step-in 250ms ease-out both;
+}
+
+.head {
+	fill: #c58c5c;
+}
+
+.shirt {
+	fill: var(--accent);
+}
+
+.legs {
+	fill: #3b4552;
+}
+
+@keyframes step-in {
+	from {
+		opacity: 0;
+		translate: 0 15%;
+	}
+}
