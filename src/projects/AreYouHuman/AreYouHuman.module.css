@@ -141,6 +141,11 @@
 
 .primary,
 .secondary {
+	/* An icon, when there is one, sits beside the label. */
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
 	padding: 0.75rem 1.375rem;
 	border-radius: 10px;
 	font: inherit;
@@ -170,4 +175,18 @@
 .secondary:hover {
 	border-color: var(--accent);
 	background: var(--surface-hover);
+}
+
+/* One side of the final screen (the result, or the leaderboard), laid out like the
+   card itself. */
+.side {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	justify-items: center;
+	gap: 1rem;
+	width: 100%;
+}
+
+.side[hidden] {
+	display: none;
 }

@@ -43,6 +43,13 @@ export type StepProps = {
 	// clock is on screen from then on, so a frozen bar doesn't look like time still
 	// counting (the race's bot, the shrinking circles).
 	removeTimer: () => void;
+	// Reports a result the leaderboard ranks: the race's speed, the 3-second hold.
+	record: (result: RunResult) => void;
+};
+
+export type RunResult = {
+	typingWpm?: number; // the typing race's final speed
+	holdMs?: number; // the passing hold in the 3-second test
 };
 
 type Step = {

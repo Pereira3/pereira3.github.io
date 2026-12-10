@@ -18,7 +18,7 @@ function seconds(ms: number): string {
 
 // Hold the button for exactly 3 seconds, with nothing on screen counting them. Only
 // after letting go does it say how long that was, so the next try can do better.
-export function HoldStep({ pass, fail, pauseTimer }: StepProps) {
+export function HoldStep({ pass, fail, pauseTimer, record }: StepProps) {
 	const [holding, setHolding] = useState(false);
 	const [last, setLast] = useState<number | null>(null); // the last hold, in ms
 	const [misses, setMisses] = useState(0);
@@ -41,6 +41,7 @@ export function HoldStep({ pass, fail, pauseTimer }: StepProps) {
 		if (Math.abs(held - TARGET_MS) <= MARGIN_MS) {
 			// The visitor has answered; seeing the result shouldn't cost them the time.
 			pauseTimer();
+			record({ holdMs: Math.round(held) });
 			setPassed(true);
 		} else if (misses >= MAX_MISSES) {
 			fail();

@@ -2,7 +2,14 @@ import { useId } from "react";
 import type { ReactNode } from "react";
 import { NavLink } from "react-router";
 import type { LucideIcon } from "lucide-react";
-import { AppWindow, ChevronsLeft, FolderGit2, House, X } from "lucide-react";
+import {
+	AppWindow,
+	ChevronsLeft,
+	FolderGit2,
+	House,
+	UserRound,
+	X,
+} from "lucide-react";
 import { categoryIcons } from "@/data/categoryIcons";
 import {
 	archiveCategoriesInUse,
@@ -172,6 +179,15 @@ export function Sidebar({
 				<div className={styles.themeButtons}>
 					<ThemeToggle className={styles.iconButton} />
 					<ThemePicker className={styles.iconButton} />
+					<NavLink
+						to="/account"
+						className={styles.iconButton}
+						aria-label="Account"
+						title="Account"
+						onClick={onCloseMobile}
+					>
+						<UserRound size={20} aria-hidden="true" />
+					</NavLink>
 				</div>
 				<button
 					type="button"

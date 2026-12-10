@@ -153,6 +153,42 @@ async function githubAvatar(): Promise<Avatar | null> {
 	}
 }
 
+// The published page's content security policy: the browser may only run scripts,
+// styles, images and fonts from this site, and only talk to this site and the
+// leaderboard's Supabase project. Even if some text on the page were ever turned into
+// code, it couldn't load anything from elsewhere or send data anywhere else.
+// Styles allow inline values, which React uses for things like the car's position.
+// Added to the built page only: the dev server needs inline scripts of its own.
+// GitHub Pages can't send headers, so this is a <meta> tag.
+const SECURITY_POLICY = [
+	"default-src 'self'",
+	"script-src 'self'",
+	"style-src 'self' 'unsafe-inline'",
+	"img-src 'self' data:",
+	"font-src 'self'",
+	"connect-src 'self' https://rndrcuucwpipdhlzvfpb.supabase.co",
+	"object-src 'none'",
+	"base-uri 'self'",
+	"form-action 'self'",
+].join("; ");
+
+function securityPolicy(): Plugin {
+	return {
+		name: "security-policy",
+		apply: "build",
+		transformIndexHtml: () => [
+			{
+				tag: "meta",
+				attrs: {
+					"http-equiv": "Content-Security-Policy",
+					content: SECURITY_POLICY,
+				},
+				injectTo: "head-prepend",
+			},
+		],
+	};
+}
+
 // Serves the picture while developing and saves it next to the site when building.
 function avatarFile(avatar: Avatar | null): Plugin {
 	return {
@@ -186,7 +222,7 @@ const avatar = await githubAvatar();
 // base "/" is right for a repo named <username>.github.io.
 // If you deploy from another repo name, change it to "/<repo-name>/".
 export default defineConfig({
-	plugins: [react(), avatarFile(avatar)],
+	plugins: [react(), avatarFile(avatar), securityPolicy()],
 	base: "/",
 	resolve: {
 		tsconfigPaths: true,
