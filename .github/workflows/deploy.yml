@@ -24,6 +24,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          # The build needs no git access after checkout, so the token isn't kept where
+          # install scripts could read it.
+          persist-credentials: false
           # The build lists the latest commits (see vite.config.ts), so it needs the
           # history, not just the last commit. 0 fetches all of it.
           fetch-depth: 0

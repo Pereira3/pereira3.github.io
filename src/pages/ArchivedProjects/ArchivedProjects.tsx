@@ -1,19 +1,12 @@
-import { useParams } from "react-router";
-import { archiveCategories } from "@/data/archiveCategories";
+import type { ArchiveCategory } from "@/data/archiveCategories";
 import { getArchivedProjects } from "@/data/catalog";
 import { ProjectCard } from "@/components/ProjectCard/ProjectCard";
-import { NotFound } from "@/pages/NotFound/NotFound";
 import { pageTitle } from "@/utils/pageTitle";
 import page from "@/styles/Page.module.css";
 import styles from "@/pages/ArchivedProjects/ArchivedProjects.module.css";
 
-// One page for every archive category: #/archived/university, #/archived/personal, ...
-export function ArchivedProjects() {
-	const { categoryId } = useParams();
-	const category = archiveCategories.find((c) => c.id === categoryId);
-
-	if (!category) return <NotFound />;
-
+// One page for every archive category: /university, /personal, ...
+export function ArchivedProjects({ category }: { category: ArchiveCategory }) {
 	const projects = getArchivedProjects(category.id);
 
 	return (

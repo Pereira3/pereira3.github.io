@@ -18,7 +18,10 @@ function readCollapsed(): boolean {
 export function Layout() {
 	const [collapsed, setCollapsed] = useState(readCollapsed);
 	const [mobileOpen, setMobileOpen] = useState(false);
-	const { pathname } = useLocation();
+	const { pathname, state } = useLocation();
+	// Set by moves within a page, like opening a note, which shouldn't scroll.
+	const keepScroll =
+		(state as { keepScroll?: boolean } | null)?.keepScroll === true;
 
 	useEffect(() => {
 		try {
@@ -30,8 +33,8 @@ export function Layout() {
 
 	// Start each page at the top.
 	useEffect(() => {
-		window.scrollTo(0, 0);
-	}, [pathname]);
+		if (!keepScroll) window.scrollTo(0, 0);
+	}, [pathname, keepScroll]);
 
 	// Escape closes the mobile menu.
 	useEffect(() => {

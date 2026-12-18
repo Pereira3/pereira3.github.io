@@ -1,0 +1,21 @@
+import { Navigate, useParams } from "react-router";
+import { archiveCategories } from "@/data/archiveCategories";
+import { projectAt } from "@/data/catalog";
+import { ArchivedProjects } from "@/pages/ArchivedProjects/ArchivedProjects";
+import { NotFound } from "@/pages/NotFound/NotFound";
+import { ProjectPage } from "@/pages/ProjectPage/ProjectPage";
+
+// What's at /<name>: an archive category (/university) or a project (/locruss). Their
+// names never clash: catalog.ts gives a project another address if its name is taken.
+export function TopLevelPage() {
+	const { name = "" } = useParams();
+	// Addresses are lowercase; one typed with capitals goes to its page.
+	const lower = name.toLowerCase();
+	if (lower !== name) return <Navigate to={`/${lower}`} replace />;
+	const category = archiveCategories.find((c) => c.id === name);
+	if (category) return <ArchivedProjects category={category} />;
+	const project = projectAt(name);
+	// A key per project, so moving to another one starts it fresh.
+	if (project) return <ProjectPage key={project.slug} project={project} />;
+	return <NotFound />;
+}

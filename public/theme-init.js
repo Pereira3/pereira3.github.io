@@ -1,6 +1,6 @@
 // Applies the visitor's saved theme and color theme before the page is drawn, so it
-// never flashes the wrong colors. Runs before React. ThemeToggle uses the same "theme"
-// key and ThemePicker the same "palette" key.
+// never flashes the wrong colors. Runs before React. src/utils/theme.ts and palette.ts
+// use the same "theme" and "palette" keys.
 try {
 	const theme = localStorage.getItem("theme");
 	if (theme === "light" || theme === "dark") {

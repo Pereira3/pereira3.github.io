@@ -67,7 +67,10 @@ const PATIENCE_SECONDS = 15; // the patience test's whole wait, filled with begg
 // The date exactly 18 years ago, written out, e.g. "6 October 2008".
 function eighteenYearsAgo(): string {
 	const date = new Date();
+	const month = date.getMonth();
 	date.setFullYear(date.getFullYear() - 18);
+	// 29 February 18 years back is 1 March, a day too late: use 28 February.
+	if (date.getMonth() !== month) date.setDate(0);
 	return date.toLocaleDateString("en-GB", {
 		day: "numeric",
 		month: "long",

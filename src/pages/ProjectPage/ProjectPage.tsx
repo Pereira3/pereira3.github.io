@@ -1,14 +1,12 @@
 import { Suspense } from "react";
-import { useParams } from "react-router";
 import { FaGithub } from "react-icons/fa6";
-import { projects } from "@/data/catalog";
+import type { Project } from "@/data/catalog";
 import { repoCommits, siteCommits } from "@/data/commits";
 import { integratedProjects } from "@/projects/registry";
 import { CommitHistory } from "@/components/CommitHistory/CommitHistory";
 import { Loading } from "@/components/Loading/Loading";
 import { MadeWithAiBadge } from "@/components/MadeWithAiBadge/MadeWithAiBadge";
 import { Tag } from "@/components/Tag/Tag";
-import { NotFound } from "@/pages/NotFound/NotFound";
 import { pageTitle } from "@/utils/pageTitle";
 import page from "@/styles/Page.module.css";
 import styles from "@/pages/ProjectPage/ProjectPage.module.css";
@@ -16,14 +14,7 @@ import styles from "@/pages/ProjectPage/ProjectPage.module.css";
 // The page of an integrated or ongoing project: its title, description and technologies,
 // then the project itself when it runs inside the site, the project's latest commits,
 // or a "Work in progress" message when there are none, and a link to its code.
-export function ProjectPage() {
-	const { projectId } = useParams();
-	const project = projects.find(
-		(p) => p.id === projectId && p.status !== "archived",
-	);
-
-	if (!project) return <NotFound />;
-
+export function ProjectPage({ project }: { project: Project }) {
 	// The latest commits: this site's own from git, any other ongoing project's from GitHub.
 	const history = project.thisSite ? siteCommits : repoCommits[project.id];
 

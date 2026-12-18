@@ -22,8 +22,9 @@ type AccountFormProps = {
 const WRONG = "Wrong username or password.";
 
 // One form for both: a username and a password. An existing account signs in; a new
-// username asks first, in a dialog, before the account is created. A failed sign-in
-// never says which of the two was wrong. Used on the account page and on Are You
+// username asks first, in a dialog, before the account is created. A wrong password
+// doesn't say which of the two was wrong, though offering to create the account does
+// show a username is free (a trade-off for one form; the leaderboard's names are public). Used on the account page and on Are You
 // Human?'s final screen, where it saves the score straight after.
 export function AccountForm({ onSignedIn, andThen = "" }: AccountFormProps) {
 	const [username, setUsername] = useState("");

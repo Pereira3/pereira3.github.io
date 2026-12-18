@@ -5,6 +5,7 @@ import type { StepProps } from "@/projects/AreYouHuman/steps";
 import { pick } from "@/projects/AreYouHuman/random";
 import shared from "@/projects/AreYouHuman/AreYouHuman.module.css";
 import styles from "@/projects/AreYouHuman/TicTacToeStep.module.css";
+import { useKeepFocus } from "@/projects/AreYouHuman/useKeepFocus";
 
 type Mark = "X" | "O" | null;
 
@@ -79,6 +80,7 @@ export function TicTacToeStep({ pass, fail, pauseTimer }: StepProps) {
 	const [board, setBoard] = useState<Mark[]>(EMPTY);
 	const [losses, setLosses] = useState(0);
 	const [game, setGame] = useState(1);
+	const boardRef = useKeepFocus<HTMLDivElement>(game);
 	const result = resultOf(board);
 	const botsTurn = !result && board.filter(Boolean).length % 2 === 1;
 	const line = winningLine(board);
@@ -127,6 +129,7 @@ export function TicTacToeStep({ pass, fail, pauseTimer }: StepProps) {
 			<p className={shared.instruction}>Beat the bot. You're X.</p>
 
 			<div
+				ref={boardRef}
 				className={styles.board}
 				role="group"
 				aria-label="Tic-tac-toe board"

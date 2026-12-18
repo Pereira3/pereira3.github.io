@@ -5,6 +5,7 @@ import type { StepProps } from "@/projects/AreYouHuman/steps";
 import { randomInt, shuffle } from "@/projects/AreYouHuman/random";
 import shared from "@/projects/AreYouHuman/AreYouHuman.module.css";
 import styles from "@/projects/AreYouHuman/TreasureStep.module.css";
+import { useKeepFocus } from "@/projects/AreYouHuman/useKeepFocus";
 
 const CHESTS = 12;
 const BURIED = 2; // about 15% of the chests start under the ground
@@ -75,6 +76,7 @@ function ChestPicture({ open }: { open: boolean }) {
 export function TreasureStep({ pass, pauseTimer }: StepProps) {
 	const [round, setRound] = useState(0);
 	const [game, setGame] = useState(makeRound);
+	const fieldRef = useKeepFocus<HTMLDivElement>(round);
 	const found = game.chests[game.coin].open;
 
 	// Shows the coin for a moment, then the next round or the end.
@@ -116,7 +118,7 @@ export function TreasureStep({ pass, pauseTimer }: StepProps) {
 				Find the gold coin. Dig out the buried chests first.
 			</p>
 
-			<div className={styles.field}>
+			<div ref={fieldRef} className={styles.field}>
 				{game.chests.map((chest, index) => (
 					<button
 						// A new round gets new buttons, so nothing carries over.

@@ -121,10 +121,12 @@ export function TypingRaceStep({ pass, fail, removeTimer, record }: StepProps) {
 			record({ typingWpm: wordsPerMinute(raceLength, time - startedAt) });
 			setTyped(value);
 			setPhase("won");
-		} else if (value.toLowerCase() === phrase) {
+		} else if (right === phrase.length) {
+			// The phrase is done. Anything after it, like the space a phone's suggestion
+			// adds, starts the next one.
 			setFuel(fuel + phrase.length);
 			setIndex(index + 1);
-			setTyped("");
+			setTyped(value.slice(phrase.length).trimStart());
 		} else {
 			setTyped(value);
 		}

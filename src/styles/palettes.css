@@ -1,5 +1,5 @@
 /*
-  Color themes, other than the default Gray (in index.css), picked with the palette button in the sidebar (ThemePicker.tsx) and saved
+  Color themes, other than the default Gray (in index.css), picked in the sidebar's settings menu (SettingsMenu.tsx) and saved
   by public/theme-init.js. Each sets only the base colors; everything else in index.css
   (sidebar, cards, borders) is made from them, so a theme can't miss a part of the site.
   Each color is light-dark(light mode, dark mode), so every theme works with the light and
@@ -13,9 +13,10 @@
     dark:  page 950, surface 900, hover 800, text 50, muted 200, rule 800, accent 400
   Black and Purple's dark mode are the exceptions, each explained above its block.
   To add a theme: copy a block, swap in another scale, then add it to src/data/palettes.ts.
+  Keep its --link line: links in notes take a color between its two accents.
 
   Each block has two selectors. ":root[...]" outranks the Gray defaults in index.css,
-  which come later in the page's styles. The plain one lets ThemePicker put data-palette
+  which come later in the page's styles. The plain one lets SettingsMenu put data-palette
   on each swatch too, so a swatch shows its theme's colors in the current mode.
 */
 
@@ -46,6 +47,7 @@
 	--rule: light-dark(#bfdbfe, #1e40af);
 	--accent: light-dark(#2563eb, #60a5fa);
 	--accent-soft: light-dark(#1e40af, #93c5fd);
+	--link: color-mix(in oklab, var(--accent), var(--accent-soft));
 }
 
 /* Green */
@@ -59,6 +61,7 @@
 	--rule: light-dark(#a7f3d0, #065f46);
 	--accent: light-dark(#059669, #34d399);
 	--accent-soft: light-dark(#065f46, #6ee7b7);
+	--link: color-mix(in oklab, var(--accent), var(--accent-soft));
 }
 
 /* Purple. Dark mode uses deeper purples than the scale (page #140a24, surface #1e1033,
@@ -73,6 +76,7 @@
 	--rule: light-dark(#ddd6fe, #3a2860);
 	--accent: light-dark(#7c3aed, #a78bfa);
 	--accent-soft: light-dark(#5b21b6, #c4b5fd);
+	--link: color-mix(in oklab, var(--accent), var(--accent-soft));
 }
 
 /* Rose */
@@ -86,6 +90,8 @@
 	--rule: light-dark(#fecdd3, #9f1239);
 	--accent: light-dark(#e11d48, #fb7185);
 	--accent-soft: light-dark(#9f1239, #fda4af);
+	/* Leans to the softer accent: half and half is too faint on dark mode's surface. */
+	--link: color-mix(in oklab, var(--accent) 30%, var(--accent-soft));
 }
 
 /* Amber */
@@ -99,6 +105,7 @@
 	--rule: light-dark(#fde68a, #92400e);
 	--accent: light-dark(#d97706, #fbbf24);
 	--accent-soft: light-dark(#92400e, #fcd34d);
+	--link: color-mix(in oklab, var(--accent), var(--accent-soft));
 }
 
 /* Teal */
@@ -112,4 +119,5 @@
 	--rule: light-dark(#99f6e4, #115e59);
 	--accent: light-dark(#0d9488, #2dd4bf);
 	--accent-soft: light-dark(#115e59, #5eead4);
+	--link: color-mix(in oklab, var(--accent), var(--accent-soft));
 }

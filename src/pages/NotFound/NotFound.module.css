@@ -1,0 +1,19 @@
+/* The magnifying glass after the title, in the title's color, so it follows the theme. */
+.icon {
+	width: 0.8em;
+	height: 0.8em;
+	vertical-align: -0.08em;
+}
+
+/* Every reason the page might not be here, in the lead's size and color. */
+.reasons {
+	margin-top: 0.5rem;
+	padding-left: 1.5rem;
+	list-style: disc;
+	font-size: 1.1875rem;
+	color: var(--text-muted);
+}
+
+.reasons li + li {
+	margin-top: 0.125rem;
+}

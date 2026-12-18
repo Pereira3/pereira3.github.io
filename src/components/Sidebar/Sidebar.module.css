@@ -31,7 +31,12 @@
 	margin: 0;
 	padding: 0;
 	display: grid;
-	gap: 0.125rem;
+}
+
+/* The space between links sits inside each link's folding area, so a hidden link
+   leaves none behind. */
+.item + .item .link {
+	margin-top: 0.125rem;
 }
 
 .link {
@@ -72,24 +77,88 @@
 	flex-shrink: 0;
 }
 
+/* A project's own logo, in the text's color: the image only gives its shape. */
+.logo {
+	width: 20px;
+	height: 20px;
+	background-color: currentColor;
+	mask-position: center;
+	mask-size: contain;
+	mask-repeat: no-repeat;
+}
+
 .label {
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
 
 .group {
-	margin-top: 1.25rem;
+	/* Even space above and below the line, and around a folded section's title. */
+	margin-top: 1rem;
 	padding-top: 1rem;
 	border-top: 1px solid var(--sidebar-rule);
 }
 
-/* A label, not a heading, so the page's <h1> stays the first heading; same look as before. */
+/* The section's title, which folds its list. Not a heading, so the page's <h1> stays the
+   first heading. */
 .groupTitle {
-	line-height: 1.15;
-	padding: 0 0.75rem 0.5rem;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
+	padding: 0.25rem 0.75rem;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--sidebar-text-muted);
+	font: inherit;
 	font-size: 0.8125rem;
 	font-weight: 500;
-	color: var(--sidebar-text-muted);
+	line-height: 1.15;
+	cursor: pointer;
+	transition: margin-bottom var(--speed);
+}
+
+/* Space under the title only while some link of its section shows. */
+.group:has(.item:not(.hidden)) .groupTitle {
+	margin-bottom: 0.25rem;
+}
+
+.groupTitle:hover {
+	color: var(--sidebar-text-strong);
+}
+
+.chevron {
+	flex-shrink: 0;
+	transition: transform var(--speed);
+}
+
+.groupTitle[aria-expanded="false"] .chevron {
+	transform: rotate(-90deg);
+}
+
+/* When a section folds, each link shrinks from its full height to nothing, except the
+   page you're on. */
+.item {
+	display: grid;
+	grid-template-rows: 1fr;
+	transition:
+		grid-template-rows var(--speed),
+		opacity var(--speed);
+}
+
+.itemInner {
+	min-height: 0;
+}
+
+/* Only a hiding link is clipped: the current page's accent bar sits outside its link. */
+.hidden {
+	grid-template-rows: 0fr;
+	opacity: 0;
+}
+
+.hidden .itemInner {
+	overflow: hidden;
 }
 
 .empty {
@@ -123,7 +192,7 @@
 	color: var(--sidebar-accent);
 }
 
-/* Bottom row: the light/dark toggle and the color theme picker on the left, collapse arrow on the right. */
+/* Bottom row: settings and account on the left, collapse arrow on the right. */
 .footer {
 	display: flex;
 	align-items: center;
@@ -132,7 +201,7 @@
 	margin-top: 0.75rem;
 }
 
-.themeButtons {
+.footerButtons {
 	display: flex;
 	align-items: center;
 	gap: 0.25rem;
@@ -169,8 +238,13 @@
 		padding-inline: 0;
 	}
 
+	.collapsed .groupTitle {
+		justify-content: center;
+		padding-inline: 0;
+	}
+
 	.collapsed .label,
-	.collapsed .groupTitle,
+	.collapsed .groupName,
 	.collapsed .empty {
 		position: absolute;
 		width: 1px;
@@ -181,7 +255,7 @@
 
 	/* In the narrow rail, the buttons stack instead of sitting side by side. */
 	.collapsed .footer,
-	.collapsed .themeButtons {
+	.collapsed .footerButtons {
 		flex-direction: column;
 	}
 

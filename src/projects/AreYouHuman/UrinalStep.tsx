@@ -4,6 +4,7 @@ import type { StepProps } from "@/projects/AreYouHuman/steps";
 import { pick, randomInt } from "@/projects/AreYouHuman/random";
 import shared from "@/projects/AreYouHuman/AreYouHuman.module.css";
 import styles from "@/projects/AreYouHuman/UrinalStep.module.css";
+import { useKeepFocus } from "@/projects/AreYouHuman/useKeepFocus";
 
 const ROUNDS = 3;
 const MAX_MISSES = 1; // wrong picks allowed; the next one fails the verification
@@ -104,6 +105,7 @@ export function UrinalStep({ pass, fail, pauseTimer }: StepProps) {
 	const [row, setRow] = useState(makeRow);
 	const [chosen, setChosen] = useState<number | null>(null);
 	const [misses, setMisses] = useState(0);
+	const wallRef = useKeepFocus<HTMLDivElement>(`${round}-${misses}`);
 	const [reply, setReply] = useState("");
 	const right = chosen === row.answer;
 
@@ -134,7 +136,12 @@ export function UrinalStep({ pass, fail, pauseTimer }: StepProps) {
 				Which urinal do you pick? Keep your distance.
 			</p>
 
-			<div className={styles.wall} role="group" aria-label="Urinals">
+			<div
+				ref={wallRef}
+				className={styles.wall}
+				role="group"
+				aria-label="Urinals"
+			>
 				{row.taken.map((busy, spot) => (
 					<button
 						// A new row gets new buttons.

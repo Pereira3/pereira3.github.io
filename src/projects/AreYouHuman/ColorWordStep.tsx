@@ -3,6 +3,7 @@ import type { StepProps } from "@/projects/AreYouHuman/steps";
 import { pick, shuffle } from "@/projects/AreYouHuman/random";
 import shared from "@/projects/AreYouHuman/AreYouHuman.module.css";
 import styles from "@/projects/AreYouHuman/ColorWordStep.module.css";
+import { useKeepFocus } from "@/projects/AreYouHuman/useKeepFocus";
 
 // Bright inks that read well on the squares' dark background, in both themes.
 const COLORS = [
@@ -47,6 +48,7 @@ function makeRound() {
 // one that says it. Three rounds in a row; a wrong press fails.
 export function ColorWordStep({ pass, fail }: StepProps) {
 	const [round, setRound] = useState(0);
+	const squaresRef = useKeepFocus<HTMLUListElement>(round);
 	const [{ target, promptInk, squares }, setGrid] = useState(makeRound);
 
 	function choose(square: Square) {
@@ -72,7 +74,7 @@ export function ColorWordStep({ pass, fail }: StepProps) {
 				</strong>
 			</div>
 
-			<ul className={styles.grid}>
+			<ul ref={squaresRef} className={styles.grid}>
 				{squares.map((square, index) => (
 					// The whole grid is replaced each round, so the position is a stable key.
 					<li key={`${round}-${index}`}>

@@ -5,6 +5,7 @@ import type { StepProps } from "@/projects/AreYouHuman/steps";
 import { pick } from "@/projects/AreYouHuman/random";
 import shared from "@/projects/AreYouHuman/AreYouHuman.module.css";
 import styles from "@/projects/AreYouHuman/FourInARowStep.module.css";
+import { useKeepFocus } from "@/projects/AreYouHuman/useKeepFocus";
 
 const COLUMNS = 7;
 const ROWS = 6;
@@ -111,6 +112,7 @@ export function FourInARowStep({ pass, fail, pauseTimer }: StepProps) {
 	const [board, setBoard] = useState<Board>(EMPTY);
 	const [losses, setLosses] = useState(0);
 	const [game, setGame] = useState(1);
+	const boardRef = useKeepFocus<HTMLDivElement>(game);
 	const result = resultOf(board);
 	const botsTurn = !result && board.filter(Boolean).length % 2 === 1;
 	const line = winningLine(board);
@@ -156,6 +158,7 @@ export function FourInARowStep({ pass, fail, pauseTimer }: StepProps) {
 			</p>
 
 			<div
+				ref={boardRef}
 				className={styles.board}
 				role="group"
 				aria-label="Four in a row board"

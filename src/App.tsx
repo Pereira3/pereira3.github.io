@@ -1,38 +1,59 @@
 import { Suspense } from "react";
-import { Route, Routes } from "react-router";
+import { Navigate, Route, Routes, useParams } from "react-router";
 import { Loading } from "@/components/Loading/Loading";
 import { Layout } from "@/components/Layout/Layout";
 import { WelcomeScreen } from "@/components/WelcomeScreen/WelcomeScreen";
-import { ArchivedProjects } from "@/pages/ArchivedProjects/ArchivedProjects";
 import { Home } from "@/pages/Home/Home";
 import { NotFound } from "@/pages/NotFound/NotFound";
-import { ProjectPage } from "@/pages/ProjectPage/ProjectPage";
-import { lazyNamed } from "@/utils/lazyNamed";
-
-// The account page brings Supabase's sign-in library, so it downloads only when opened.
-const AccountPage = lazyNamed(
-	() => import("@/projects/AreYouHuman/AccountPage"),
-	"AccountPage",
-);
+import { TopLevelPage } from "@/pages/TopLevelPage";
+import { projects } from "@/data/catalog";
+import { AccountPage, Notes } from "@/pages/lazyPages";
 
 // WelcomeScreen plays the welcome over the site when a visitor arrives.
 // Every route renders inside Layout, which draws the sidebar.
 // The matching page appears in the right-hand panel through <Outlet />.
-// The pages are small, so they all ship in one file: none waits on a download.
-// Integrated projects are bigger and download only when opened (src/projects/registry.ts).
+// Most pages are small and ship in one file. Notes, Account and the integrated projects
+// download separately and are fetched early, so none waits (see src/pages/lazyPages.ts).
+// /projects/<repo> and /archived/<category>, the addresses before they were shortened
+// (still in links shared with a "#"), go to where the page is now: a project's may have
+// changed (see catalog.ts), a category's is its id.
+function OldProjectAddress() {
+	const { id } = useParams();
+	const slug = projects.find((project) => project.id === id)?.slug ?? id;
+	return <Navigate to={`/${slug}`} replace />;
+}
+
+function OldCategoryAddress() {
+	const { id } = useParams();
+	return <Navigate to={`/${id}`} replace />;
+}
+
 export default function App() {
 	return (
 		<WelcomeScreen>
 			<Routes>
 				<Route element={<Layout />}>
 					<Route index element={<Home />} />
+					{/* Projects and archive categories, e.g. /locruss, /university. */}
+					<Route path=":name" element={<TopLevelPage />} />
+					{/* Their addresses before they were shortened. */}
 					<Route
-						path="projects/:projectId"
-						element={<ProjectPage />}
+						path="projects/:id"
+						element={<OldProjectAddress />}
 					/>
 					<Route
-						path="archived/:categoryId"
-						element={<ArchivedProjects />}
+						path="archived/:id"
+						element={<OldCategoryAddress />}
+					/>
+					{/* /notes/<id> opens that note, so a link to it shares just that note. One
+					    route for both, so opening a note doesn't rebuild the page. */}
+					<Route
+						path="notes/:noteId?"
+						element={
+							<Suspense fallback={<Loading />}>
+								<Notes />
+							</Suspense>
+						}
 					/>
 					<Route
 						path="account"

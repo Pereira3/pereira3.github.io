@@ -1,2 +1,4 @@
 # Generated files; Prettier already skips what .gitignore lists (dist, node_modules).
 package-lock.json
+# The notes' blank lines are part of their layout: extra ones add space (see Markdown.tsx).
+src/notes

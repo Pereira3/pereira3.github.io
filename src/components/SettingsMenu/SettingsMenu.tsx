@@ -1,60 +1,23 @@
-import { useEffect, useId, useRef, useSyncExternalStore } from "react";
-import { Check, Palette } from "lucide-react";
-import { DEFAULT_PALETTE, palettes } from "@/data/palettes";
-import type { PaletteId } from "@/data/palettes";
-import styles from "@/components/ThemePicker/ThemePicker.module.css";
-import { fadeColors } from "@/utils/fadeColors";
-
-// Same key as public/theme-init.js, which applies the saved color theme before React starts.
-const PALETTE_KEY = "palette";
+import { useEffect, useId, useRef } from "react";
+import { Check, Moon, Settings, Sun } from "lucide-react";
+import { palettes } from "@/data/palettes";
+import { choosePalette, usePalette } from "@/utils/palette";
+import { setTheme, useTheme } from "@/utils/theme";
+import styles from "@/components/SettingsMenu/SettingsMenu.module.css";
 
 const MENU_GAP = 8; // space between the button and the menu, in pixels
 
-// The color theme on screen: the data-palette attribute on <html>, where the choice is
-// kept, or Gray, the default, when there's none (or one that no longer exists).
-function currentPalette(): PaletteId {
-	const chosen = document.documentElement.dataset.palette;
-	return (
-		palettes.find((palette) => palette.id === chosen)?.id ?? DEFAULT_PALETTE
-	);
-}
-
-// Tells React when data-palette changes.
-function subscribe(onChange: () => void) {
-	const observer = new MutationObserver(onChange);
-	observer.observe(document.documentElement, {
-		attributes: true,
-		attributeFilter: ["data-palette"],
-	});
-	return () => observer.disconnect();
-}
-
-// Shows a color theme and remembers it for the next visit.
-// The colors cross-fade from the old theme to the new one.
-function choosePalette(id: PaletteId) {
-	fadeColors(() => {
-		if (id === DEFAULT_PALETTE)
-			delete document.documentElement.dataset.palette;
-		else document.documentElement.dataset.palette = id;
-	});
-	try {
-		localStorage.setItem(PALETTE_KEY, id);
-	} catch {
-		// Storage unavailable: the theme still changes, it just won't be remembered.
-	}
-}
-
-type ThemePickerProps = {
+type SettingsMenuProps = {
 	className?: string; // the button's look, shared with the sidebar's other buttons
 };
 
-// A palette button that opens a small menu of color themes. Picking one recolors the
-// site at once and keeps the menu open, to compare; clicking outside or Escape closes
-// it. Light and dark mode stay with ThemeToggle: each theme has both.
-// The menu is a native popover, so it sits above everything, even the collapsed sidebar,
-// and the browser handles closing it.
-export function ThemePicker({ className }: ThemePickerProps) {
-	const palette = useSyncExternalStore(subscribe, currentPalette);
+// A settings button that opens a small menu: light or dark mode and the color theme.
+// Picking a theme applies it at once and keeps the menu open, to compare;
+// clicking outside or Escape closes it. The menu is a native popover, so it sits above
+// everything, even the collapsed sidebar, and the browser handles closing it.
+export function SettingsMenu({ className }: SettingsMenuProps) {
+	const theme = useTheme();
+	const palette = usePalette();
 	const menuId = useId();
 	const buttonRef = useRef<HTMLButtonElement>(null);
 	const menuRef = useRef<HTMLDivElement>(null);
@@ -68,7 +31,7 @@ export function ThemePicker({ className }: ThemePickerProps) {
 			const button = buttonRef.current;
 			if (event.newState !== "open" || !button) return;
 			const rect = button.getBoundingClientRect();
-			const width = menu.offsetWidth || 200;
+			const width = menu.offsetWidth || 216;
 			const left = Math.min(
 				rect.left,
 				window.innerWidth - width - MENU_GAP,
@@ -95,10 +58,10 @@ export function ThemePicker({ className }: ThemePickerProps) {
 				type="button"
 				className={className}
 				popoverTarget={menuId}
-				aria-label="Color theme"
-				title="Color theme"
+				aria-label="Settings"
+				title="Settings"
 			>
-				<Palette size={20} aria-hidden="true" />
+				<Settings size={20} aria-hidden="true" />
 			</button>
 
 			<div
@@ -108,13 +71,36 @@ export function ThemePicker({ className }: ThemePickerProps) {
 				className={styles.menu}
 			>
 				<fieldset className={styles.fieldset}>
+					<legend className={styles.legend}>Mode</legend>
+					<div className={styles.modes}>
+						{(["light", "dark"] as const).map((mode) => {
+							const Icon = mode === "light" ? Sun : Moon;
+							return (
+								<label key={mode} className={styles.mode}>
+									<input
+										className="visually-hidden"
+										type="radio"
+										name={`${menuId}-mode`}
+										value={mode}
+										checked={theme === mode}
+										onChange={() => setTheme(mode)}
+									/>
+									<Icon size={16} aria-hidden="true" />
+									{mode === "light" ? "Light" : "Dark"}
+								</label>
+							);
+						})}
+					</div>
+				</fieldset>
+
+				<fieldset className={styles.fieldset}>
 					<legend className={styles.legend}>Color theme</legend>
 					{palettes.map(({ id, name }) => (
 						<label key={id} className={styles.option}>
 							<input
 								className="visually-hidden"
 								type="radio"
-								name={menuId}
+								name={`${menuId}-palette`}
 								value={id}
 								checked={palette === id}
 								onChange={() => choosePalette(id)}

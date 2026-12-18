@@ -89,3 +89,8 @@
 	color: var(--text);
 	font-weight: 600;
 }
+
+/* Groups the sliders for useKeepFocus without changing the layout. */
+.sliders {
+	display: contents;
+}

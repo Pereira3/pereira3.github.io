@@ -1,8 +1,10 @@
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { BadgeCheck, ShieldCheck, ShieldX, Trophy } from "lucide-react";
+import { areYouHumanIntro } from "@/data/pageLeads";
 import { useStopwatch } from "@/hooks/useStopwatch";
 import { shuffledSteps, steps } from "@/projects/AreYouHuman/steps";
 import type { RunResult } from "@/projects/AreYouHuman/steps";
+import { CopyResult } from "@/projects/AreYouHuman/CopyResult";
 import { LeaderboardView, SaveScore } from "@/projects/AreYouHuman/Leaderboard";
 import { finishRun, startRun } from "@/projects/AreYouHuman/leaderboardApi";
 import styles from "@/projects/AreYouHuman/AreYouHuman.module.css";
@@ -179,9 +181,7 @@ function Verification({ isRetry, onTryAgain }: VerificationProps) {
 								Prove you're human
 							</h2>
 							<p className={styles.text}>
-								There are {steps.length} checks, each with a
-								time limit, in a different order every time.
-								Fail one or run out of time, and you start over.
+								{areYouHumanIntro(steps.length)}
 							</p>
 							<div className={styles.answers}>
 								<button
@@ -291,6 +291,7 @@ function Verification({ isRetry, onTryAgain }: VerificationProps) {
 							</p>
 							<SaveScore run={run} ticket={ticket} />
 							<div className={styles.answers}>
+								<CopyResult run={run} />
 								<button
 									type="button"
 									className={styles.secondary}

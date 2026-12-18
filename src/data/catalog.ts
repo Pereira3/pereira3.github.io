@@ -5,7 +5,10 @@
 //   whose repo is in someone else's account (written there like a GitHub repo);
 // - src/projects/registry.ts: projects that run inside this site.
 // Nothing here needs editing to add a project.
-import { archiveCategories } from "@/data/archiveCategories";
+import {
+	ARCHIVE_CATEGORY_IDS,
+	archiveCategories,
+} from "@/data/archiveCategories";
 import type { ArchiveCategoryId } from "@/data/archiveCategories";
 import { portfolioRepos } from "@/data/githubRepos";
 import { otherRepos, projectDetails } from "@/data/projects";
@@ -16,7 +19,8 @@ import { GITHUB_USER } from "@/data/profile";
 import { integratedProjects as registry } from "@/projects/registry";
 
 type ProjectInfo = {
-	id: string; // used in the URL of integrated and ongoing projects: #/projects/<id>
+	id: string; // the repo's name in lowercase
+	slug: string; // the page's address, /<slug>, for integrated and ongoing projects
 	title: string;
 	description?: string;
 	note?: string; // a side remark under the description (integrated projects only)
@@ -47,6 +51,7 @@ const fromGitHub: Project[] = [...portfolioRepos, ...otherRepos].map((repo) => {
 	const details = projectDetails[repo.name];
 	const info: ProjectInfo = {
 		id: repo.name.toLowerCase(),
+		slug: "", // set below, once every project is known
 		title: details?.title ?? titleFromName(repo.name),
 		description: repo.description ?? undefined,
 		repoUrl: repo.url,
@@ -74,6 +79,7 @@ const fromRegistry: Project[] = Object.entries(registry)
 	.filter(([id]) => !githubIds.has(id))
 	.map(([id, entry]) => ({
 		id,
+		slug: "", // set below
 		title: entry.title ?? titleFromName(id),
 		description: entry.description,
 		note: entry.note,
@@ -90,6 +96,43 @@ export const projects: Project[] = [...fromRegistry, ...fromGitHub].sort(
 		(b.pushedAt ?? "").localeCompare(a.pushedAt ?? "") ||
 		a.title.localeCompare(b.title),
 );
+
+// Every page lives at the top level, /<name>, so a project's address can't be a name the
+// site already uses: its own pages, the archive categories, or the folders the build
+// makes (assets, cards) and its two fixed files (index.html, 404.html).
+const TAKEN = new Set<string>([
+	"notes",
+	"account",
+	"assets",
+	"cards",
+	"index",
+	"404",
+	...ARCHIVE_CATEGORY_IDS,
+]);
+
+// Addresses that read better than the repo's name.
+const SLUG_RENAMES: Record<string, string> = {
+	[`${GITHUB_USER.toLowerCase()}.github.io`]: "personal-website",
+};
+
+// A project's address is its repo's name (or rename). Should that be taken, it gets
+// "-project" added, then a number, so a new repo never breaks another page. Projects
+// are named in the order above, so an address only moves if its own name is taken.
+for (const project of projects) {
+	const name = SLUG_RENAMES[project.id] ?? project.id;
+	let slug = name;
+	for (let n = 1; TAKEN.has(slug); n++)
+		slug = n === 1 ? `${name}-project` : `${name}-project-${n}`;
+	TAKEN.add(slug);
+	project.slug = slug;
+}
+
+// The integrated or ongoing project at /<slug>, if there is one.
+export function projectAt(slug: string | undefined) {
+	return projects.find(
+		(project) => project.slug === slug && project.status !== "archived",
+	);
+}
 
 export const integratedProjects = projects.filter(
 	(project) => project.status === "integrated",

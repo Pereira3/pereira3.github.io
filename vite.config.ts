@@ -1,10 +1,14 @@
 import { execSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import { Resvg } from "@resvg/resvg-js";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { createServer, defineConfig } from "vite";
 import type { Plugin } from "vite";
 import { fetchCommits, fetchPortfolioRepos } from "./scripts/githubRepos.ts";
 import type { CommitList } from "./src/data/commits.ts";
-import { GITHUB_USER } from "./src/data/profile.ts";
+import { GITHUB_USER, SITE_URL } from "./src/data/profile.ts";
 import type { PortfolioRepo } from "./src/data/githubRepos.ts";
 import { otherRepos, projectDetails } from "./src/data/projects.ts";
 import { readTopics } from "./src/data/repoTopics.ts";
@@ -155,7 +159,7 @@ async function githubAvatar(): Promise<Avatar | null> {
 
 // The published page's content security policy: the browser may only run scripts,
 // styles, images and fonts from this site, and only talk to this site and the
-// leaderboard's Supabase project. Even if some text on the page were ever turned into
+// leaderboard's Supabase project, plus the New York Times' news feeds for News. Even if some text on the page were ever turned into
 // code, it couldn't load anything from elsewhere or send data anywhere else.
 // Styles allow inline values, which React uses for things like the car's position.
 // Added to the built page only: the dev server needs inline scripts of its own.
@@ -166,7 +170,7 @@ const SECURITY_POLICY = [
 	"style-src 'self' 'unsafe-inline'",
 	"img-src 'self' data:",
 	"font-src 'self'",
-	"connect-src 'self' https://rndrcuucwpipdhlzvfpb.supabase.co",
+	"connect-src 'self' https://rndrcuucwpipdhlzvfpb.supabase.co https://rss.nytimes.com",
 	"object-src 'none'",
 	"base-uri 'self'",
 	"form-action 'self'",
@@ -214,30 +218,200 @@ function avatarFile(avatar: Avatar | null): Plugin {
 	};
 }
 
+// A page's preview card, as src/data/pageCards.ts gives it. Written again here because
+// that file reads the site's code, which this config can't import.
+type CardImage = { svg: string } | { picture: string } | { file: string };
+type PageCard = {
+	path: string | null;
+	title: string;
+	description?: string;
+	image: CardImage;
+};
+
+const escapeHtml = (text: string) =>
+	text
+		.replaceAll("&", "&amp;")
+		.replaceAll('"', "&quot;")
+		.replaceAll("<", "&lt;")
+		.replaceAll(">", "&gt;");
+
+// The tags apps like Discord read to draw a link's preview card (see pageCards.ts):
+// "summary" asks for the small picture on the right rather than a big one on top.
+function cardTags(card: PageCard, image: string): string {
+	const tags = {
+		...(card.description && { description: card.description }),
+		"og:type": "website",
+		"og:title": card.title,
+		...(card.description && { "og:description": card.description }),
+		"og:image": SITE_URL + image,
+		...(card.path && { "og:url": SITE_URL + card.path }),
+		"twitter:card": "summary",
+	};
+	return Object.entries(tags)
+		.map(([name, content]) => {
+			const key = name.startsWith("og:") ? "property" : "name";
+			return `<meta ${key}="${name}" content="${escapeHtml(content)}" />`;
+		})
+		.join("\n\t\t");
+}
+
+// Where a page's file goes: "/" -> index.html, "/locruss" -> locruss.html, which GitHub
+// Pages serves at /locruss. The "Page not found" card goes in 404.html, which GitHub
+// Pages serves for any other address.
+const cardFile = (path: string | null) =>
+	path === null
+		? "404.html"
+		: path === "/"
+			? "index.html"
+			: `${path.slice(1)}.html`;
+
+// Card pictures are 256 pixels square: the icon on a dark rounded square, like an app
+// icon, with the colors of Locruss's (public/cards/locruss.png).
+const CARD_SIZE = 256;
+const CARD_BACKGROUND = `<rect width="${CARD_SIZE}" height="${CARD_SIZE}" rx="56" fill="#171a23" />`;
+
+// Draws a card's picture into the built site, once per different picture, and returns
+// its address. A picture's name comes from its content, so a changed one gets a new
+// address and apps that remember the old one show the new one.
+async function cardPicture(
+	image: CardImage,
+	root: string,
+	outDir: string,
+): Promise<string> {
+	if ("file" in image) return image.file;
+	let content: string;
+	if ("svg" in image) {
+		// A sidebar icon, 144 pixels wide, in the middle.
+		const offset = (CARD_SIZE - 144) / 2;
+		content = `<g transform="translate(${offset} ${offset})">${image.svg}</g>`;
+	} else {
+		// A picture from public/ ("/website_icon.png") or from the site's code
+		// ("/src/assets/..."), 208 pixels wide, in the middle.
+		const path = image.picture.startsWith("/src/")
+			? join(root, image.picture)
+			: join(root, "public", image.picture);
+		const data = (await readFile(path)).toString("base64");
+		const offset = (CARD_SIZE - 208) / 2;
+		content = `<image href="data:image/png;base64,${data}" x="${offset}" y="${offset}" width="208" height="208" />`;
+	}
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_SIZE}" height="${CARD_SIZE}">${CARD_BACKGROUND}${content}</svg>`;
+	const name = `/cards/${createHash("sha256").update(svg).digest("hex").slice(0, 12)}.png`;
+	const file = join(outDir, name);
+	await mkdir(dirname(file), { recursive: true });
+	await writeFile(file, new Resvg(svg).render().asPng());
+	return name;
+}
+
+// Once the site is built, writes a copy of its page for every address, each with its
+// own preview card. Every copy runs the same site, which shows the page for its address.
+// The cards are read through Vite, with this build's data, so they always match the pages.
+function pageCardFiles(define: Record<string, string>): Plugin {
+	let root = "";
+	let outDir = "";
+	return {
+		name: "page-cards",
+		apply: "build",
+		configResolved(config) {
+			root = config.root;
+			outDir = resolve(config.root, config.build.outDir);
+		},
+		async closeBundle() {
+			const loader = await createServer({
+				configFile: false,
+				logLevel: "error",
+				appType: "custom",
+				server: { middlewareMode: true, hmr: false, ws: false },
+				resolve: { tsconfigPaths: true },
+				define,
+				// Its own cache, and no dependency scan, so a build never disturbs a
+				// dev server that's running at the same time.
+				cacheDir: "node_modules/.vite-page-cards",
+				optimizeDeps: { noDiscovery: true, include: [] },
+			});
+			try {
+				const { pageCards } = (await loader.ssrLoadModule(
+					"/src/data/pageCards.ts",
+				)) as { pageCards: () => PageCard[] };
+				const page = (
+					await readFile(join(outDir, "index.html"), "utf8")
+				)
+					// Each copy gets its card's description in place of the site's.
+					.replace(/\s*<meta\s+name="description"[^>]*>/, "");
+				const cards = pageCards();
+				// Two pages at one address would overwrite each other's file. catalog.ts
+				// keeps project addresses apart; this catches anything else.
+				const files = cards.map((card) => cardFile(card.path));
+				const twice = files.find(
+					(file, i) => files.indexOf(file) !== i,
+				);
+				if (twice)
+					throw new Error(`Two pages would be written to ${twice}.`);
+				for (const card of cards) {
+					const image = await cardPicture(card.image, root, outDir);
+					// A page with pages under it, like /notes and /notes/<id>, has both
+					// notes.html and a notes folder. Should GitHub Pages answer /notes
+					// with the folder (redirecting to /notes/), notes/index.html is the
+					// same page, so it still opens with its card.
+					const under =
+						card.path !== null &&
+						card.path !== "/" &&
+						cards.some((other) =>
+							other.path?.startsWith(`${card.path}/`),
+						);
+					for (const name of [
+						cardFile(card.path),
+						...(under ? [`${card.path!.slice(1)}/index.html`] : []),
+					]) {
+						const file = join(outDir, name);
+						await mkdir(dirname(file), { recursive: true });
+						await writeFile(
+							file,
+							page.replace(
+								"</head>",
+								`\t${cardTags(card, image)}\n\t</head>`,
+							),
+						);
+					}
+				}
+			} finally {
+				await loader.close();
+			}
+		},
+	};
+}
+
 const commits = latestCommits();
 const repos = await portfolioRepos();
 const repoCommits = await ongoingCommits(repos);
 const avatar = await githubAvatar();
 
+// The build's data, given to the site as global constants.
+const define = {
+	// Read in src/data/commits.ts.
+	__COMMITS__: JSON.stringify(commits.slice(0, COMMITS_KEPT)),
+	// The list holds the site's whole history: there are commits, and none older.
+	__WHOLE_HISTORY__: JSON.stringify(
+		commits.length > 0 && commits.length <= COMMITS_KEPT,
+	),
+	// Read in src/data/githubRepos.ts.
+	__PORTFOLIO_REPOS__: JSON.stringify(repos),
+	__REPO_COMMITS__: JSON.stringify(repoCommits),
+	// Read in src/data/avatar.ts.
+	__AVATAR__: JSON.stringify(avatar ? `/${avatar.fileName}` : null),
+};
+
 // base "/" is right for a repo named <username>.github.io.
 // If you deploy from another repo name, change it to "/<repo-name>/".
 export default defineConfig({
-	plugins: [react(), avatarFile(avatar), securityPolicy()],
+	plugins: [
+		react(),
+		avatarFile(avatar),
+		securityPolicy(),
+		pageCardFiles(define),
+	],
 	base: "/",
 	resolve: {
 		tsconfigPaths: true,
 	},
-	// Read in src/data/commits.ts.
-	define: {
-		__COMMITS__: JSON.stringify(commits.slice(0, COMMITS_KEPT)),
-		// The list holds the site's whole history: there are commits, and none older.
-		__WHOLE_HISTORY__: JSON.stringify(
-			commits.length > 0 && commits.length <= COMMITS_KEPT,
-		),
-		// Read in src/data/githubRepos.ts.
-		__PORTFOLIO_REPOS__: JSON.stringify(repos),
-		__REPO_COMMITS__: JSON.stringify(repoCommits),
-		// Read in src/data/avatar.ts.
-		__AVATAR__: JSON.stringify(avatar ? `/${avatar.fileName}` : null),
-	},
+	define,
 });

@@ -25,6 +25,8 @@
 	--rule: light-dark(#d1d9e0, #3d444d);
 	--accent: light-dark(#818b98, #656c76);
 	--accent-soft: light-dark(#59636e, #d1d7e0);
+	/* Links in notes: a soft violet, as Gray and Black have no color of their own. */
+	--link: light-dark(#6e56cf, #a99bff);
 }
 
 /* Made from the base colors above, so they follow whichever color theme is picked. */
@@ -57,7 +59,7 @@
 :root[data-theme="dark"] {
 	color-scheme: dark;
 }
-/* Light and dark switch (ThemeToggle sets data-theme-sweep while it runs). The new theme
+/* Light and dark switch (setTheme in utils/theme.ts sets data-theme-sweep while it runs). The new theme
    spreads diagonally across the page with the same soft edge and easing as the welcome
    screen's glow: from the top left corner to the bottom right one for light, and back
    for dark. The mask is a diagonal gradient three times the page's size, opaque on one

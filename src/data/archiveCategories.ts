@@ -5,8 +5,8 @@
 export const ARCHIVE_CATEGORY_IDS = ["university", "personal"] as const;
 export type ArchiveCategoryId = (typeof ARCHIVE_CATEGORY_IDS)[number];
 
-type ArchiveCategory = {
-	id: ArchiveCategoryId; // used in the URL: #/archived/<id>
+export type ArchiveCategory = {
+	id: ArchiveCategoryId; // the page's address: /<id>
 	title: string;
 	description: string;
 };

@@ -8,11 +8,13 @@ import {
 	onAccountChange,
 	signOut,
 } from "@/projects/AreYouHuman/leaderboardApi";
+import { accountLead } from "@/data/pageLeads";
 import { pageTitle } from "@/utils/pageTitle";
 import page from "@/styles/Page.module.css";
 import shared from "@/projects/AreYouHuman/AreYouHuman.module.css";
 import styles from "@/projects/AreYouHuman/Leaderboard.module.css";
 import actions from "@/projects/AreYouHuman/AccountPage.module.css";
+import { SITE_URL } from "@/data/profile";
 
 // The leaderboard account page: create an account or sign in, or, when signed in,
 // sign out or delete the account. Scores are saved from Are You Human?'s final screen.
@@ -27,17 +29,39 @@ export function AccountPage() {
 		return onAccountChange(() => void refresh());
 	}, []);
 
+	// Shown inside another site's frame, the buttons could be clicked by someone tricked
+	// into it (GitHub Pages can't send the header that forbids framing), so they aren't.
+	if (window.self !== window.top)
+		return (
+			<article>
+				<title>{pageTitle("Account")}</title>
+				<h1 className={page.title}>Account</h1>
+				<p className={page.lead}>
+					For your safety, manage your account on the site itself:{" "}
+					<a
+						className={page.textLink}
+						href={`${SITE_URL}/account`}
+						target="_blank"
+						rel="noreferrer"
+					>
+						open the account page
+					</a>
+					.
+				</p>
+			</article>
+		);
+
 	return (
 		<article>
 			<title>{pageTitle("Account")}</title>
 
 			<h1 className={page.title}>Account</h1>
 			<p className={page.lead}>
-				Your account for the{" "}
-				<Link className={page.textLink} to="/projects/are-you-human">
+				{accountLead.before}{" "}
+				<Link className={page.textLink} to="/are-you-human">
 					Are You Human?
 				</Link>{" "}
-				leaderboard. Only a username and a password, no email.
+				{accountLead.after}
 			</p>
 
 			<div className={shared.stage}>
@@ -59,9 +83,7 @@ export function AccountPage() {
 							<AccountActions />
 							<p className={styles.hint}>
 								Save a score from the final screen of{" "}
-								<Link to="/projects/are-you-human">
-									Are You Human?
-								</Link>
+								<Link to="/are-you-human">Are You Human?</Link>
 							</p>
 						</div>
 					) : (

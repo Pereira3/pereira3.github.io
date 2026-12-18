@@ -3,6 +3,9 @@
 // Relative imports only in this file: the build scripts read it too.
 export const GITHUB_USER = "Pereira3";
 
+// The live site's address, for links shared outside it (preview cards, copied results).
+export const SITE_URL = `https://${GITHUB_USER.toLowerCase()}.github.io`;
+
 type Profile = {
 	name: string;
 	websiteName: string;

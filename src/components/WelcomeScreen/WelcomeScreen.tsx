@@ -8,15 +8,29 @@ import styles from "@/components/WelcomeScreen/WelcomeScreen.module.css";
 // so it only matters when the fade-out never reports that it ended.
 const FALLBACK_MS = 4500;
 
+// Remembers, for as long as the tab stays open, that the welcome already played in it.
+const WELCOMED_KEY = "welcomed";
+
 // True when the visitor has just arrived (through a link, a bookmark or the typed address),
-// false when they reloaded the page or came back with Back or Forward. The browser records
-// how each page load started, so nothing has to be saved to tell them apart.
+// false when they reloaded the page or came back with Back or Forward, which the browser
+// records for each page load. Also false once the welcome has played in this tab, so
+// typing another of the site's addresses while on it doesn't play it again.
 function justArrived(): boolean {
 	const [navigation] = performance.getEntriesByType(
 		"navigation",
 	) as PerformanceNavigationTiming[];
-	return navigation?.type === "navigate";
+	if (navigation?.type !== "navigate") return false;
+	try {
+		if (sessionStorage.getItem(WELCOMED_KEY)) return false;
+		sessionStorage.setItem(WELCOMED_KEY, "1");
+	} catch {
+		// Storage blocked: welcome on every arrival, as before.
+	}
+	return true;
 }
+
+// Checked once per page load: checking again would find the note the first check left.
+const arrived = justArrived();
 
 type WelcomeScreenProps = {
 	// The site, drawn underneath the welcome screen so the welcome fades straight into it.
@@ -27,7 +41,7 @@ type WelcomeScreenProps = {
 // corner to the bottom right one while "Welcome" fills in and a hand pops up beside it
 // and waves, it holds for a moment, then everything fades away to reveal the page.
 export function WelcomeScreen({ children }: WelcomeScreenProps) {
-	const [welcoming, setWelcoming] = useState(justArrived);
+	const [welcoming, setWelcoming] = useState(arrived);
 	const [fading, setFading] = useState(false);
 
 	// The welcome covers the screen exactly, so the page behind it mustn't scroll or show

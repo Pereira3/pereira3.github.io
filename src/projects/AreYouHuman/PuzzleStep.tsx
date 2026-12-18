@@ -6,6 +6,7 @@ import type { StepProps } from "@/projects/AreYouHuman/steps";
 import { randomBetween, randomInt } from "@/projects/AreYouHuman/random";
 import shared from "@/projects/AreYouHuman/AreYouHuman.module.css";
 import styles from "@/projects/AreYouHuman/PuzzleStep.module.css";
+import { useKeepFocus } from "@/projects/AreYouHuman/useKeepFocus";
 
 const WIDTH = 320;
 const HEIGHT = 180;
@@ -137,6 +138,10 @@ export function PuzzleStep({ pass, pauseTimer }: StepProps) {
 	const [puzzle, setPuzzle] = useState(() => makePuzzle(1));
 	const [values, setValues] = useState([0]); // each piece's slider
 	const [solved, setSolved] = useState([false]); // each piece in its gap
+	// A placed piece's slider is disabled, and a new round brings new ones.
+	const slidersRef = useKeepFocus<HTMLDivElement>(
+		`${round}-${solved.join()}`,
+	);
 	const [missed, setMissed] = useState(false); // the last slider let go in the wrong place
 	const [moved, setMoved] = useState<number | null>(null); // the last slider moved, until placed
 	// Unique ids for the SVG references and the hint, in case the step is ever shown twice.
@@ -326,30 +331,36 @@ export function PuzzleStep({ pass, pauseTimer }: StepProps) {
 				})}
 			</svg>
 
-			{puzzle.pieces.map((_, index) => (
-				<input
-					// A fresh slider for every round.
-					key={`${round}-${index}`}
-					className={styles.slider}
-					style={{ "--piece": PIECE_COLORS[index] } as CSSProperties}
-					type="range"
-					min={0}
-					max={SLIDER_MAX}
-					value={values[index]}
-					disabled={solved[index]}
-					aria-label={
-						many
-							? `Slider for the ${PIECE_NAMES[index]} piece`
-							: "Puzzle slider"
-					}
-					aria-describedby={hintId}
-					onChange={(event) =>
-						move(index, Number(event.target.value))
-					}
-					onPointerUp={() => check(index)}
-					onKeyDown={(event) => event.key === "Enter" && check(index)}
-				/>
-			))}
+			<div ref={slidersRef} className={styles.sliders}>
+				{puzzle.pieces.map((_, index) => (
+					<input
+						// A fresh slider for every round.
+						key={`${round}-${index}`}
+						className={styles.slider}
+						style={
+							{ "--piece": PIECE_COLORS[index] } as CSSProperties
+						}
+						type="range"
+						min={0}
+						max={SLIDER_MAX}
+						value={values[index]}
+						disabled={solved[index]}
+						aria-label={
+							many
+								? `Slider for the ${PIECE_NAMES[index]} piece`
+								: "Puzzle slider"
+						}
+						aria-describedby={hintId}
+						onChange={(event) =>
+							move(index, Number(event.target.value))
+						}
+						onPointerUp={() => check(index)}
+						onKeyDown={(event) =>
+							event.key === "Enter" && check(index)
+						}
+					/>
+				))}
+			</div>
 
 			<p className={styles.hint} id={hintId} aria-live="polite">
 				{hint()}

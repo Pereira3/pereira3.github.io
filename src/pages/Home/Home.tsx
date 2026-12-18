@@ -37,7 +37,7 @@ const shortcuts: Shortcut[] = [
 	...(integratedProjects.length > 0
 		? [
 				{
-					to: `/projects/${integratedProjects[0].id}`,
+					to: `/${integratedProjects[0].slug}`,
 					title: "Integrated projects",
 					summary: summarize(integratedProjects),
 					icon: AppWindow,
@@ -47,7 +47,7 @@ const shortcuts: Shortcut[] = [
 	...(ongoingProjects.length > 0
 		? [
 				{
-					to: `/projects/${ongoingProjects[0].id}`,
+					to: `/${ongoingProjects[0].slug}`,
 					title: "Ongoing projects",
 					summary: summarize(ongoingProjects),
 					icon: FolderGit2,
@@ -55,7 +55,7 @@ const shortcuts: Shortcut[] = [
 			]
 		: []),
 	...archiveCategoriesInUse.map((category) => ({
-		to: `/archived/${category.id}`,
+		to: `/${category.id}`,
 		title: category.title,
 		summary: summarize(getArchivedProjects(category.id)),
 		icon: categoryIcons[category.id],
