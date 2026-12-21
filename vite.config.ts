@@ -170,7 +170,7 @@ const SECURITY_POLICY = [
 	"style-src 'self' 'unsafe-inline'",
 	"img-src 'self' data:",
 	"font-src 'self'",
-	"connect-src 'self' https://rndrcuucwpipdhlzvfpb.supabase.co https://rss.nytimes.com",
+	"connect-src 'self' https://rndrcuucwpipdhlzvfpb.supabase.co https://rss.nytimes.com https://www.ign.com",
 	"object-src 'none'",
 	"base-uri 'self'",
 	"form-action 'self'",

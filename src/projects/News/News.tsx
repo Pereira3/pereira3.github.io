@@ -221,8 +221,8 @@ export function News() {
 			</div>
 
 			<p className={styles.credit}>
-				Headlines from The New York Times. Each one opens the full
-				article on nytimes.com.
+				Headlines from The New York Times and IGN. Each one opens the
+				full article on the outlet's site.
 			</p>
 		</div>
 	);

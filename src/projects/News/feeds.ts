@@ -1,8 +1,9 @@
 // The news feeds the News project can show, grouped in sections. Each is a public RSS
 // feed: a list of the latest headlines that the outlet publishes for news readers.
 // Only feeds whose site lets a browser read them directly can be listed here (the
-// New York Times does), and each one's site must also be allowed in the security
-// policy's connect-src, in vite.config.ts.
+// New York Times and IGN do; most others, like the Portuguese outlets, don't), and each
+// one's site must also be allowed in the security policy's connect-src, in
+// vite.config.ts, and in ALLOWED_LINK_HOSTS below.
 
 export type Feed = {
 	id: string; // saved in the visitor's browser when ticked, so keep it stable
@@ -33,10 +34,21 @@ export const sections: Section[] = [
 			},
 		],
 	},
+	{
+		id: "gaming",
+		title: "Gaming",
+		feeds: [
+			{
+				id: "ign",
+				label: "IGN",
+				url: "https://www.ign.com/rss/articles/feed",
+			},
+		],
+	},
 ];
 
 export const allFeeds: Feed[] = sections.flatMap((section) => section.feeds);
 
 // Links in a feed are only followed to these sites, so a broken or tampered feed
 // can't send anyone elsewhere.
-export const ALLOWED_LINK_HOSTS = ["nytimes.com"];
+export const ALLOWED_LINK_HOSTS = ["nytimes.com", "ign.com"];
