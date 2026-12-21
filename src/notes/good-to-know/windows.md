@@ -11,6 +11,15 @@ oobe\bypassnro
 The setup restarts, and on the Wi-Fi screen you can skip linking an account by choosing **I don't have internet**.
 
 
+## Remove the Windows account password
+
+If you don't want a password on your Windows account, run this in Command Prompt or PowerShell opened as administrator, with your account's name in place of `<username>`:
+
+```
+net user <username> ""
+```
+
+
 ## Microsoft Activation Scripts (MAS)
 
 Open-source Windows (8.1, 10 and 11) and Office activator, featuring HWID, Ohook, TSforge and Online KMS activation methods, along with advanced troubleshooting.
@@ -34,3 +43,11 @@ https://massgrave.dev/office_c2r_links
 
 A good tool to debloat Windows:
 https://christitus.com/windows-tool/
+
+
+## Install multiple applications
+
+There are tools that install many programs on your PC at once. The best known is Ninite:
+https://ninite.com/
+
+The tool from the Debloat Windows section (Chris Titus) can do it too.

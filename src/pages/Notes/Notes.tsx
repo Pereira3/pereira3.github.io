@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
-import { ChevronDown, ChevronUp, Search } from "lucide-react";
+import {
+	ChevronDown,
+	ChevronRight,
+	ChevronUp,
+	Globe,
+	Lightbulb,
+	Search,
+} from "lucide-react";
 import { noteSections, notes } from "@/data/notes";
 import { notesLead } from "@/data/pageLeads";
 import { highlight, plain } from "@/pages/Notes/highlight";
@@ -9,6 +16,9 @@ import { NotFound } from "@/pages/NotFound/NotFound";
 import { pageTitle } from "@/utils/pageTitle";
 import page from "@/styles/Page.module.css";
 import styles from "@/pages/Notes/Notes.module.css";
+
+// Each section's icon, by the name in src/data/notes.ts.
+const sectionIcons = { lightbulb: Lightbulb, globe: Globe };
 
 // Things I know and want to keep, written as Markdown files in src/notes, in sections
 // (see src/data/notes.ts). Several can be open; the one opened last is in the address,
@@ -138,6 +148,7 @@ export function Notes() {
 									(note) => note.section === section.id,
 								);
 								if (inSection.length === 0) return null;
+								const Icon = sectionIcons[section.icon];
 								return (
 									<section
 										key={section.id}
@@ -148,7 +159,22 @@ export function Notes() {
 											className={styles.sectionTitle}
 											id={`notes-${section.id}`}
 										>
-											{section.title}
+											<Icon
+												className={styles.sectionIcon}
+												size={18}
+												aria-hidden="true"
+											/>
+											{section.title}{" "}
+											<span
+												className={styles.sectionCount}
+											>
+												{inSection.length}
+												<span className="visually-hidden">
+													{inSection.length === 1
+														? " note"
+														: " notes"}
+												</span>
+											</span>
 										</h2>
 										<ul className={styles.list}>
 											{inSection.map((note) => (
@@ -176,10 +202,22 @@ export function Notes() {
 																styles.title
 															}
 														>
-															{highlight(
-																note.title,
-																words,
-															)}
+															<ChevronRight
+																className={
+																	styles.chevron
+																}
+																size={22}
+																strokeWidth={
+																	2.5
+																}
+																aria-hidden="true"
+															/>
+															<span>
+																{highlight(
+																	note.title,
+																	words,
+																)}
+															</span>
 														</summary>
 														<Markdown
 															source={note.body}

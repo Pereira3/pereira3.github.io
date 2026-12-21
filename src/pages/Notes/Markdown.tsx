@@ -1,4 +1,5 @@
-import { Fragment } from "react";
+import { Fragment, useEffect, useState } from "react";
+import { Check, Copy } from "lucide-react";
 import type { ReactNode } from "react";
 import { highlight } from "@/pages/Notes/highlight";
 import styles from "@/pages/Notes/Notes.module.css";
@@ -153,6 +154,62 @@ function readSegments(blocks: Block[]): Segment[] {
 	);
 }
 
+// A code block with a Copy button in its corner, to paste a command in one click.
+function CodeBlock({ text, children }: { text: string; children: ReactNode }) {
+	const [copied, setCopied] = useState<boolean | null>(null); // null: not yet
+	const firstLine = text.split("\n")[0];
+
+	// "Copied" shows for a moment, then the button goes back to Copy.
+	useEffect(() => {
+		if (copied === null) return;
+		const reset = window.setTimeout(() => setCopied(null), 1600);
+		return () => window.clearTimeout(reset);
+	}, [copied]);
+
+	return (
+		// A one-line block centers its button; a longer one keeps it in the top corner.
+		<div className={styles.code} data-one-line={!text.includes("\n")}>
+			<pre>
+				<code>{children}</code>
+			</pre>
+			<button
+				type="button"
+				className={styles.copy}
+				// Copying needs a secure page (https or localhost); elsewhere there's no
+				// clipboard, and the button says it couldn't copy.
+				onClick={() =>
+					(
+						navigator.clipboard?.writeText(text) ??
+						Promise.reject(new Error("No clipboard"))
+					).then(
+						() => setCopied(true),
+						() => setCopied(false),
+					)
+				}
+			>
+				{copied ? (
+					<Check size={14} aria-hidden="true" />
+				) : (
+					<Copy size={14} aria-hidden="true" />
+				)}
+				<span aria-live="polite">
+					{copied === null
+						? "Copy"
+						: copied
+							? "Copied"
+							: "Couldn't copy"}
+					{/* Says what it copies, as a note can have several. */}
+					{copied === null && (
+						<span className="visually-hidden">
+							{` the code: ${firstLine}`}
+						</span>
+					)}
+				</span>
+			</button>
+		</div>
+	);
+}
+
 export function Markdown({
 	source,
 	words = [],
@@ -178,9 +235,9 @@ export function Markdown({
 				);
 			case "code":
 				return (
-					<pre key={i}>
-						<code>{highlight(block.text, words)}</code>
-					</pre>
+					<CodeBlock key={i} text={block.text}>
+						{highlight(block.text, words)}
+					</CodeBlock>
 				);
 			case "list": {
 				const List = block.ordered ? "ol" : "ul";

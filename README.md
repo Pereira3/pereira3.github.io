@@ -158,7 +158,8 @@ code blocks between ` ``` ` lines, and inline `` `code` ``, `**bold**`, `*italic
 `[links](https://...)` and plain `https://...` addresses. Line breaks are kept, an extra
 blank line adds space, and links open only if they're `https`. Each note has its own address, `/notes/<file name>`, so a
 link to it opens that note. Several notes can be open at once; the address shows the one
-opened last. File names must differ across sections.
+opened last. Each code block has a **Copy** button. File names must differ across
+sections.
 
 ### Color themes
 

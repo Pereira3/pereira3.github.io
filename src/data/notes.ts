@@ -3,9 +3,10 @@
 // everything after it is the note. To add one, add a file to a section's folder.
 
 // The page's sections, in order, by folder. To add one, add its folder and an entry here.
+// Each has an icon beside its title (see Notes.tsx).
 export const noteSections = [
-	{ id: "good-to-know", title: "Good to Know" },
-	{ id: "websites", title: "Interesting Websites" },
+	{ id: "good-to-know", title: "Good to Know", icon: "lightbulb" },
+	{ id: "websites", title: "Interesting Websites", icon: "globe" },
 ] as const;
 
 export type NoteSectionId = (typeof noteSections)[number]["id"];
