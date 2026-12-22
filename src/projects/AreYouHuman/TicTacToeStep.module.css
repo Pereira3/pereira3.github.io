@@ -52,3 +52,11 @@
 		scale: 0.4;
 	}
 }
+
+/* High contrast mode removes background colors: outline the winning line instead. */
+@media (forced-colors: active) {
+	.square[data-winning="true"] {
+		outline: 3px solid Highlight;
+		outline-offset: -3px;
+	}
+}

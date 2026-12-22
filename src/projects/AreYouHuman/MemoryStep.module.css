@@ -46,3 +46,11 @@
 	font-size: 0.875rem;
 	font-weight: 600;
 }
+
+/* High contrast mode (Windows Contrast themes) replaces colors with the system's few,
+   which would hide which square lights up. The board keeps its own colors there, like a picture. */
+@media (forced-colors: active) {
+	.board {
+		forced-color-adjust: none;
+	}
+}

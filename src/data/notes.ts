@@ -5,6 +5,7 @@
 // The page's sections, in order, by folder. To add one, add its folder and an entry here.
 // Each has an icon beside its title (see Notes.tsx).
 export const noteSections = [
+	{ id: "personal", title: "Personal Notes", icon: "pen" },
 	{ id: "good-to-know", title: "Good to Know", icon: "lightbulb" },
 	{ id: "websites", title: "Interesting Websites", icon: "globe" },
 ] as const;

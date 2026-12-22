@@ -68,3 +68,11 @@
 		translate: 0 calc(var(--fall) * -115%);
 	}
 }
+
+/* High contrast mode (Windows Contrast themes) replaces colors with the system's few,
+   which would hide the discs. The board keeps its own colors there, like a picture. */
+@media (forced-colors: active) {
+	.board {
+		forced-color-adjust: none;
+	}
+}

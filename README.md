@@ -33,7 +33,7 @@ Human?_'s leaderboard, stored with [Supabase](https://supabase.com):
   removes it.
 - _Delete my account_, on the Account page, removes your account and all your scores.
 
-_News_ shows headlines from the public news feeds of The New York Times and IGN. Your
+_News_ shows headlines from the public news feeds of The New York Times, The Next Web and IGN. Your
 browser asks each outlet you tick for them directly, so that outlet sees the request. The
 sources you tick are saved only in your browser.
 
@@ -147,7 +147,7 @@ so you can check the label.
 
 ### Personal Notes
 
-Each note is a Markdown file in its section's folder in [src/notes](src/notes): _Good to
+Each note is a Markdown file in its section's folder in [src/notes](src/notes): _Personal Notes_ in `personal`, _Good to
 Know_ in `good-to-know`, _Interesting Websites_ in `websites`. For example,
 `src/notes/good-to-know/windows.md`. Sections are listed in
 [src/data/notes.ts](src/data/notes.ts), which says how to add one. A note's first line,
@@ -178,20 +178,6 @@ note's card has the note's title and first paragraph. The cards are listed in
 picture or text. New projects and notes get a card on their own. When the site is built, it writes a
 copy of its page for every address with that page's card, since those apps don't run the
 site. A shared link may keep its old card for a while, as the apps remember it.
-
-### To implement
-
-Test and see Speech viewer, screen reader accessibility, prefers-reduced-motion, keyboard only use, website on phone (mainly overall content fit), zoom (200%) and high contrast with forced-colors as true.
-
-More News sources, like RTP, Observador, Público, Correio da Manhã (CMTV), SAPO, Game
-Rant and Eurogamer PT. Their feeds work but don't let other sites' pages read them, so
-the browser can't fetch them directly. Plan: a GitHub Action that runs every 30 minutes,
-reads a fixed list of these feeds and saves only the headlines, links and times to a
-file on a separate branch (e.g. `news-data`), which the News page reads from
-`raw.githubusercontent.com` (add it to connect-src). No new service, no site redeploy;
-headlines up to ~35 minutes old; GitHub pauses scheduled workflows after 60 days without
-repo activity. Expresso, SIC Notícias and PCMag block automated requests and may still
-fail.
 
 ### Notes
 

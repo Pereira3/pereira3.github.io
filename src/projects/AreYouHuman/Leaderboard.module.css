@@ -172,3 +172,12 @@
 	gap: 0.5rem;
 	margin-top: 0.25rem;
 }
+
+/* High contrast mode removes background colors, which show the chosen list: outline
+   it in the system's highlight color instead. */
+@media (forced-colors: active) {
+	.listTab[aria-selected="true"] {
+		outline: 2px solid Highlight;
+		outline-offset: -2px;
+	}
+}

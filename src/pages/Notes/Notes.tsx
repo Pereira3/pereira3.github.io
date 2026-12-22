@@ -6,19 +6,22 @@ import {
 	ChevronUp,
 	Globe,
 	Lightbulb,
+	PenLine,
 	Search,
+	X,
 } from "lucide-react";
 import { noteSections, notes } from "@/data/notes";
 import { notesLead } from "@/data/pageLeads";
 import { highlight, plain } from "@/pages/Notes/highlight";
 import { Markdown } from "@/pages/Notes/Markdown";
 import { NotFound } from "@/pages/NotFound/NotFound";
+import { TickGroup } from "@/components/TickGroup/TickGroup";
 import { pageTitle } from "@/utils/pageTitle";
 import page from "@/styles/Page.module.css";
 import styles from "@/pages/Notes/Notes.module.css";
 
 // Each section's icon, by the name in src/data/notes.ts.
-const sectionIcons = { lightbulb: Lightbulb, globe: Globe };
+const sectionIcons = { lightbulb: Lightbulb, globe: Globe, pen: PenLine };
 
 // Things I know and want to keep, written as Markdown files in src/notes, in sections
 // (see src/data/notes.ts). Several can be open; the one opened last is in the address,
@@ -42,6 +45,9 @@ export function Notes() {
 			?.keepScroll;
 		if (!fromHere) setOpenNotes(noteId ? [noteId] : []);
 	}
+	// The sections turned off with the buttons beside the search. All start on.
+	const [hidden, setHidden] = useState<string[]>([]);
+	const searchRef = useRef<HTMLInputElement>(null);
 	const notesRef = useRef<HTMLDivElement>(null);
 	const [matches, setMatches] = useState(0); // how many marked words are on the page
 	const [current, setCurrent] = useState(0); // the one the arrows are on
@@ -50,7 +56,7 @@ export function Notes() {
 	useEffect(() => {
 		setMatches(notesRef.current?.querySelectorAll("mark").length ?? 0);
 		setCurrent(0);
-	}, [query]);
+	}, [query, hidden]);
 
 	// Shows which marked word the arrows are on.
 	useEffect(() => {
@@ -58,7 +64,7 @@ export function Notes() {
 		marks.forEach((mark, i) =>
 			mark.classList.toggle(styles.current, i === current),
 		);
-	}, [current, matches, query]);
+	}, [current, matches, query, hidden]);
 
 	// Goes to the next (1) or previous (-1) marked word, round from the last to the first.
 	function step(by: 1 | -1) {
@@ -106,6 +112,7 @@ export function Notes() {
 
 	const words = plain(query).split(/\s+/).filter(Boolean);
 	const shown = notes.filter((note) => {
+		if (hidden.includes(note.section)) return false;
 		const text = plain(`${note.title}\n${note.body}`);
 		return words.every((word) => text.includes(word));
 	});
@@ -121,26 +128,65 @@ export function Notes() {
 				<p className={page.empty}>No notes yet. Check back soon.</p>
 			) : (
 				<>
-					<div className={styles.search}>
-						<Search size={18} aria-hidden="true" />
-						<input
-							type="search"
-							value={query}
-							onChange={(event) => setQuery(event.target.value)}
-							onKeyDown={(event) => {
-								if (event.key !== "Enter") return;
-								event.preventDefault();
-								step(event.shiftKey ? -1 : 1);
-							}}
-							placeholder="Search notes"
-							aria-label="Search notes"
+					<div className={styles.tools}>
+						<div className={styles.search}>
+							<Search size={18} aria-hidden="true" />
+							<input
+								ref={searchRef}
+								type="search"
+								value={query}
+								onChange={(event) =>
+									setQuery(event.target.value)
+								}
+								onKeyDown={(event) => {
+									if (event.key !== "Enter") return;
+									event.preventDefault();
+									step(event.shiftKey ? -1 : 1);
+								}}
+								placeholder="Search notes"
+								aria-label="Search notes"
+							/>
+							{query !== "" && (
+								<button
+									type="button"
+									className={styles.clear}
+									onClick={() => {
+										setQuery("");
+										searchRef.current?.focus();
+									}}
+									aria-label="Clear search"
+									title="Clear search"
+								>
+									<X size={16} aria-hidden="true" />
+								</button>
+							)}
+						</div>
+
+						<TickGroup
+							label="Sections"
+							options={noteSections.map(({ id, title }) => ({
+								id,
+								label: title,
+							}))}
+							isTicked={(id) => !hidden.includes(id)}
+							onToggle={(id) =>
+								setHidden((list) =>
+									list.includes(id)
+										? list.filter((other) => other !== id)
+										: [...list, id],
+								)
+							}
 						/>
 					</div>
 
-					<div ref={notesRef}>
+					<div ref={notesRef} className={styles.notes}>
 						{shown.length === 0 ? (
 							<p className={page.empty}>
-								No notes match “{query.trim()}”.
+								{hidden.length === noteSections.length
+									? "Tick a section to see its notes."
+									: searching
+										? `No notes match “${query.trim()}”.`
+										: "No notes here yet."}
 							</p>
 						) : (
 							noteSections.map((section) => {

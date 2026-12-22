@@ -4,60 +4,10 @@
 	margin-top: 2rem;
 }
 
-/* A section of feeds, with a tick for each. */
-.section {
-	margin: 0;
-	padding: 0;
-	border: 0;
-}
-
-.sectionTitle {
-	margin-bottom: 0.625rem;
-	font-size: 0.8125rem;
-	font-weight: 600;
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
-	color: var(--text-muted);
-}
-
-.ticks {
+.filters {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 0.5rem;
-}
-
-/* A tick looks like a pill, filled while it's on. */
-.tick {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.5rem;
-	padding: 0.45rem 0.875rem;
-	border: 1px solid var(--rule);
-	border-radius: 999px;
-	font-size: 0.9375rem;
-	font-weight: 600;
-	cursor: pointer;
-	transition:
-		background-color var(--speed),
-		border-color var(--speed);
-}
-
-.tick:hover {
-	background: var(--surface-hover);
-}
-
-.tick:has(input:checked) {
-	border-color: var(--accent-soft);
-	background: var(--surface-hover);
-}
-
-.tick input {
-	accent-color: var(--accent);
-}
-
-.tick:has(input:focus-visible) {
-	outline: 2px solid var(--accent);
-	outline-offset: 2px;
+	gap: 0.75rem;
 }
 
 .toolbar {
@@ -126,7 +76,7 @@
 	font-weight: 700;
 	letter-spacing: 0.04em;
 	text-transform: uppercase;
-	color: var(--accent);
+	color: var(--text-muted);
 }
 
 .list {

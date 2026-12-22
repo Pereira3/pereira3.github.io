@@ -41,3 +41,12 @@
 .square:hover {
 	transform: scale(0.95);
 }
+
+/* High contrast mode (Windows Contrast themes) replaces colors with the system's few,
+   which would hide the colors this check is about. The game keeps its own colors there, like a picture. */
+@media (forced-colors: active) {
+	.promptWord,
+	.grid {
+		forced-color-adjust: none;
+	}
+}

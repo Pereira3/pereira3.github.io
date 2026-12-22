@@ -10,6 +10,12 @@
 		],
 		// Off: <svg role="img"> is the right pattern for inline SVG, <output> isn't meant
 		// for loading messages, and the robot check is a deliberate custom checkbox.
-		"jsx-a11y/prefer-tag-over-role": "off"
+		"jsx-a11y/prefer-tag-over-role": "off",
+		// A labelled region that scrolls sideways (a long line of code in a note) must be
+		// focusable, so keyboard users can scroll it with the arrow keys.
+		"jsx-a11y/no-noninteractive-tabindex": [
+			"warn",
+			{ "roles": ["tabpanel", "region"] }
+		]
 	}
 }

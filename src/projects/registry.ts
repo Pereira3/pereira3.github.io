@@ -26,7 +26,7 @@ export const integratedProjects: Record<string, IntegratedProject> = {
 		description:
 			"Today's headlines in one place, from the sources you tick. Each one opens the full article on the outlet's site.",
 		madeWithAi: true,
-		note: "The sources you tick are saved only in your browser. To show the headlines, your browser asks the outlets you tick (The New York Times, IGN) for their public news feeds directly, so each sees that request, as with any visit to its site. Nothing else is sent anywhere.",
+		note: "The sources you tick are saved only in your browser. To show the headlines, your browser asks the outlets you tick (The New York Times, The Next Web, IGN) for their public news feeds directly, so each sees that request, as with any visit to its site. Nothing else is sent anywhere.",
 	},
 	"are-you-human": {
 		component: lazyNamed(

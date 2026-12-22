@@ -299,3 +299,24 @@
 		display: none;
 	}
 }
+
+/* High contrast mode (Windows Contrast themes) removes background colors, which the
+   page you're on, its bar and the project logos are drawn with. There, they're drawn
+   in the system's own colors instead. */
+@media (forced-colors: active) {
+	.active,
+	.iconButton[aria-current="page"] {
+		outline: 2px solid Highlight;
+		outline-offset: -2px;
+	}
+
+	.active::before {
+		forced-color-adjust: none;
+		background: Highlight;
+	}
+
+	.logo {
+		forced-color-adjust: none;
+		background-color: currentColor;
+	}
+}

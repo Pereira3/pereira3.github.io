@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
 import type { ReactNode } from "react";
 import { highlight } from "@/pages/Notes/highlight";
@@ -158,6 +158,20 @@ function readSegments(blocks: Block[]): Segment[] {
 function CodeBlock({ text, children }: { text: string; children: ReactNode }) {
 	const [copied, setCopied] = useState<boolean | null>(null); // null: not yet
 	const firstLine = text.split("\n")[0];
+	const preRef = useRef<HTMLPreElement>(null);
+	const [scrolls, setScrolls] = useState(false); // wider than its box
+
+	// A block that scrolls sideways can be focused, so it can be scrolled with the
+	// arrow keys too. Checked again whenever its width changes.
+	useEffect(() => {
+		const pre = preRef.current;
+		if (!pre) return;
+		const check = () => setScrolls(pre.scrollWidth > pre.clientWidth);
+		check();
+		const observer = new ResizeObserver(check);
+		observer.observe(pre);
+		return () => observer.disconnect();
+	}, []);
 
 	// "Copied" shows for a moment, then the button goes back to Copy.
 	useEffect(() => {
@@ -169,7 +183,12 @@ function CodeBlock({ text, children }: { text: string; children: ReactNode }) {
 	return (
 		// A one-line block centers its button; a longer one keeps it in the top corner.
 		<div className={styles.code} data-one-line={!text.includes("\n")}>
-			<pre>
+			<pre
+				ref={preRef}
+				role={scrolls ? "region" : undefined}
+				tabIndex={scrolls ? 0 : undefined}
+				aria-label={scrolls ? `Code: ${firstLine}` : undefined}
+			>
 				<code>{children}</code>
 			</pre>
 			<button

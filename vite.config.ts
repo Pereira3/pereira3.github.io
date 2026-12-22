@@ -159,8 +159,8 @@ async function githubAvatar(): Promise<Avatar | null> {
 
 // The published page's content security policy: the browser may only run scripts,
 // styles, images and fonts from this site, and only talk to this site and the
-// leaderboard's Supabase project, plus the New York Times' news feeds for News. Even if some text on the page were ever turned into
-// code, it couldn't load anything from elsewhere or send data anywhere else.
+// leaderboard's Supabase project, plus the sites of the feeds News reads (see
+// src/projects/News/feeds.ts). Even if some text on the page were ever turned into code, it couldn't load anything from elsewhere or send data anywhere else.
 // Styles allow inline values, which React uses for things like the car's position.
 // Added to the built page only: the dev server needs inline scripts of its own.
 // GitHub Pages can't send headers, so this is a <meta> tag.
@@ -170,7 +170,7 @@ const SECURITY_POLICY = [
 	"style-src 'self' 'unsafe-inline'",
 	"img-src 'self' data:",
 	"font-src 'self'",
-	"connect-src 'self' https://rndrcuucwpipdhlzvfpb.supabase.co https://rss.nytimes.com https://www.ign.com",
+	"connect-src 'self' https://rndrcuucwpipdhlzvfpb.supabase.co https://rss.nytimes.com https://thenextweb.com https://www.ign.com",
 	"object-src 'none'",
 	"base-uri 'self'",
 	"form-action 'self'",

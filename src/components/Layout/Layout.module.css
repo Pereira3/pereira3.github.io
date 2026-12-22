@@ -65,3 +65,28 @@
 		background: rgba(0, 0, 0, 0.55);
 	}
 }
+
+/* Off screen until a keyboard user tabs to it (see Layout.tsx). */
+.skipLink {
+	position: fixed;
+	top: 0.75rem;
+	left: 0.75rem;
+	z-index: 100;
+	padding: 0.6rem 1rem;
+	border: 1px solid var(--rule);
+	border-radius: 10px;
+	background: var(--surface);
+	color: var(--text);
+	font-weight: 650;
+	text-decoration: none;
+	transform: translateY(-200%);
+}
+
+.skipLink:focus {
+	transform: none;
+}
+
+/* The content area takes focus from the skip link, but isn't a control: no ring. */
+.main:focus {
+	outline: none;
+}

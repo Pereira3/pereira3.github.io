@@ -113,3 +113,12 @@
 .check {
 	flex-shrink: 0;
 }
+
+/* High contrast mode removes background colors, which show the chosen mode: outline it
+   in the system's highlight color instead. */
+@media (forced-colors: active) {
+	.mode:has(:checked) {
+		outline: 2px solid Highlight;
+		outline-offset: -2px;
+	}
+}

@@ -3,31 +3,48 @@ import { RefreshCw } from "lucide-react";
 import { allFeeds, sections } from "@/projects/News/feeds";
 import { readFeed } from "@/projects/News/readFeed";
 import type { Headline } from "@/projects/News/readFeed";
+import { TickGroup } from "@/components/TickGroup/TickGroup";
 import styles from "@/projects/News/News.module.css";
 
-// The visitor's ticked feeds are remembered in their own browser, like the theme.
-const CHOSEN_KEY = "news-feeds";
+// The feeds the visitor unticked are remembered in their own browser, like the theme.
+// Saving the unticked ones, not the ticked, means a feed added later starts ticked.
+const UNTICKED_KEY = "news-feeds-off";
+// Before, the ticked feeds were saved here, from when News had these (still read once,
+// so an earlier choice carries over).
+const OLD_TICKED_KEY = "news-feeds";
+const OLD_FEEDS = ["nyt-top", "nyt-world", "ign"];
 // Headlines shown per source at first, and added by each "Show more".
 const PAGE = 5;
 
+function readList(key: string): string[] | null {
+	const list: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
+	return Array.isArray(list)
+		? list.filter((id) => typeof id === "string")
+		: null;
+}
+
 function savedChoice(): Set<string> {
+	let unticked: string[] = [];
 	try {
-		const ids: unknown = JSON.parse(
-			localStorage.getItem(CHOSEN_KEY) ?? "null",
-		);
-		if (Array.isArray(ids))
-			return new Set(
-				allFeeds.map((f) => f.id).filter((id) => ids.includes(id)),
-			);
+		const old = readList(OLD_TICKED_KEY);
+		unticked =
+			readList(UNTICKED_KEY) ??
+			(old ? OLD_FEEDS.filter((id) => !old.includes(id)) : []);
 	} catch {
 		// Nothing saved, or storage unavailable: start with every feed ticked.
 	}
-	return new Set(allFeeds.map((feed) => feed.id));
+	return new Set(
+		allFeeds.map((feed) => feed.id).filter((id) => !unticked.includes(id)),
+	);
 }
 
 function saveChoice(chosen: Set<string>) {
 	try {
-		localStorage.setItem(CHOSEN_KEY, JSON.stringify([...chosen]));
+		const unticked = allFeeds
+			.map((feed) => feed.id)
+			.filter((id) => !chosen.has(id));
+		localStorage.setItem(UNTICKED_KEY, JSON.stringify(unticked));
+		localStorage.removeItem(OLD_TICKED_KEY);
 	} catch {
 		// Storage unavailable: the choice still applies, it just won't be remembered.
 	}
@@ -115,25 +132,18 @@ export function News() {
 
 	return (
 		<div className={styles.news}>
-			{sections.map((section) => (
-				<fieldset key={section.id} className={styles.section}>
-					<legend className={styles.sectionTitle}>
-						{section.title}
-					</legend>
-					<div className={styles.ticks}>
-						{section.feeds.map((feed) => (
-							<label key={feed.id} className={styles.tick}>
-								<input
-									type="checkbox"
-									checked={chosen.has(feed.id)}
-									onChange={() => toggle(feed.id)}
-								/>
-								{feed.label}
-							</label>
-						))}
-					</div>
-				</fieldset>
-			))}
+			{/* The sections side by side, wrapping onto a new line when they don't fit. */}
+			<div className={styles.filters}>
+				{sections.map((section) => (
+					<TickGroup
+						key={section.id}
+						title={section.title}
+						options={section.feeds}
+						isTicked={(id) => chosen.has(id)}
+						onToggle={toggle}
+					/>
+				))}
+			</div>
 
 			<div className={styles.toolbar}>
 				<p className={styles.status} role="status">
@@ -221,8 +231,8 @@ export function News() {
 			</div>
 
 			<p className={styles.credit}>
-				Headlines from The New York Times and IGN. Each one opens the
-				full article on the outlet's site.
+				Headlines from The New York Times, The Next Web and IGN. Each
+				one opens the full article on the outlet's site.
 			</p>
 		</div>
 	);

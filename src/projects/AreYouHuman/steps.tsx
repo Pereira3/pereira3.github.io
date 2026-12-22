@@ -101,12 +101,19 @@ function questionSeconds({
 }
 
 // A question as a step, with a time limit that fits its length.
-function questionStep(id: string, question: Question, follows?: string): Step {
+// A question can also be a function, for text that depends on when it's shown (a tab
+// can stay open past midnight); it's then worked out each time the question appears.
+function questionStep(
+	id: string,
+	question: Question | (() => Question),
+	follows?: string,
+): Step {
+	const now = () => (typeof question === "function" ? question() : question);
 	return {
 		id,
 		follows,
-		seconds: questionSeconds(question),
-		render: (props) => <QuestionStep {...props} {...question} />,
+		seconds: questionSeconds(now()),
+		render: (props) => <QuestionStep {...props} {...now()} />,
 	};
 }
 
@@ -170,10 +177,10 @@ export const steps: Step[] = [
 	}),
 	questionStep(
 		"adult-again",
-		{
+		() => ({
 			question: `Just to be sure: were you born on or before ${eighteenYearsAgo()}?`,
 			replyToNo: ADULT_MISCALCULATED,
-		},
+		}),
 		"adult",
 	),
 	questionStep(

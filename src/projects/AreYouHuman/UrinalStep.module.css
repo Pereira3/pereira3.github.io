@@ -89,3 +89,11 @@
 		translate: 0 15%;
 	}
 }
+
+/* High contrast mode (Windows Contrast themes) replaces colors with the system's few,
+   which would hide the drawings and which pick was right. The wall keeps its own colors there, like a picture. */
+@media (forced-colors: active) {
+	.wall {
+		forced-color-adjust: none;
+	}
+}

@@ -127,3 +127,11 @@
 .stats {
 	font-variant-numeric: tabular-nums;
 }
+
+/* High contrast mode (Windows Contrast themes) replaces colors with the system's few,
+   which would hide which car is yours. The track keeps its own colors there, like a picture. */
+@media (forced-colors: active) {
+	.track {
+		forced-color-adjust: none;
+	}
+}
