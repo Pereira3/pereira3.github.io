@@ -71,9 +71,11 @@ export function Notes() {
 		if (matches === 0) return;
 		const next = (current + by + matches) % matches;
 		setCurrent(next);
-		notesRef.current
-			?.querySelectorAll("mark")
-			[next]?.scrollIntoView({ block: "center" });
+		const mark = notesRef.current?.querySelectorAll("mark")[next];
+		// A matching note the visitor folded is opened again to show the word.
+		const note = mark?.closest("details");
+		if (note) note.open = true;
+		mark?.scrollIntoView({ block: "center" });
 	}
 
 	// A link to a note opens on it. Only the note the page opened with: opening notes
@@ -86,13 +88,25 @@ export function Notes() {
 				?.scrollIntoView({ block: "start" });
 	}, [linkedNote]);
 
-	const searching = query.trim() !== "";
+	// The words searched for, as they are matched (see plain).
+	const words = plain(query).split(/\s+/).filter(Boolean);
+	const searching = words.length > 0;
+
+	// A note folded or opened by hand during a search goes back to what it should be
+	// when the search starts or ends: the page doesn't hear of those.
+	useEffect(() => {
+		for (const note of notesRef.current?.querySelectorAll("details") ?? [])
+			note.open =
+				searching || openNotes.includes(note.id.replace("note-", ""));
+	}, [searching, openNotes]);
 
 	// Opening a note keeps it open and puts it in the address; closing it puts the last
 	// note still open there instead, or none. The page stays where it is (see Layout).
 	// Not while searching, which opens every matching note.
 	function onToggle(id: string, open: boolean) {
-		if (searching) return;
+		// (Nor when nothing changes: the notes are put back as they were when a search
+		// ends, see above.)
+		if (searching || open === openNotes.includes(id)) return;
 		const stay = { replace: true, state: { keepScroll: true } };
 		const stillOpen = openNotes.filter((other) => other !== id);
 		if (open) {
@@ -110,7 +124,6 @@ export function Notes() {
 	if (noteId && !notes.some((note) => note.id === noteId))
 		return <NotFound />;
 
-	const words = plain(query).split(/\s+/).filter(Boolean);
 	const shown = notes.filter((note) => {
 		if (hidden.includes(note.section)) return false;
 		const text = plain(`${note.title}\n${note.body}`);

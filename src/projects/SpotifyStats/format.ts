@@ -1,6 +1,7 @@
 // How Spotify Stats writes numbers, durations and dates, the same everywhere.
 // Everything is written by hand rather than with Intl, so a figure reads the same on
 // every device and a day never shifts with the browser's own time zone.
+import type { ViewInfo } from "@/projects/SpotifyStats/types";
 
 export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 export const WEEKDAYS_LONG = [
@@ -152,4 +153,11 @@ export function addDays(day: string, days: number): string {
 export function weekdayOf(day: string): number {
 	// 1 January 1970 was a Thursday (3).
 	return (((dayNumber(day) + 3) % 7) + 7) % 7;
+}
+
+// Why a view can't be opened with this export.
+export function reason(view: ViewInfo): string {
+	return view.needsExtended
+		? "Needs the extended streaming history"
+		: "Not in this export";
 }

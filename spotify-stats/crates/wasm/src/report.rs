@@ -1,4 +1,4 @@
-//! Everything the seventeen views show, as plain data.
+//! Everything the eighteen views show, as plain data.
 //!
 //! The numbers come from `core::stats`; this module only picks, ranks, caps
 //! and names them. Durations are milliseconds, rates are fractions from 0 to
@@ -23,6 +23,7 @@ const BIGGEST_DAYS: usize = 50;
 #[serde(rename_all = "camelCase")]
 pub enum ViewId {
     Overview,
+    Card,
     Time,
     Habits,
     Artists,
@@ -42,8 +43,9 @@ pub enum ViewId {
 }
 
 impl ViewId {
-    pub const ALL: [ViewId; 17] = [
+    pub const ALL: [ViewId; 18] = [
         ViewId::Overview,
+        ViewId::Card,
         ViewId::Time,
         ViewId::Habits,
         ViewId::Artists,
@@ -64,6 +66,7 @@ impl ViewId {
     pub fn name(self) -> &'static str {
         match self {
             ViewId::Overview => "Overview",
+            ViewId::Card => "Summary card",
             ViewId::Time => "Listening time",
             ViewId::Habits => "Habits",
             ViewId::Artists => "Artists",
@@ -240,6 +243,8 @@ pub struct Report {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub overview: Option<Overview>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub card: Option<Card>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub time: Option<Time>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub habits: Option<Habits>,
@@ -286,6 +291,7 @@ pub fn build(ds: &Dataset, lib: &LibraryStats, s: &Stats, x: &Extras, filter: Fi
         years: s.years.iter().map(|y| y.year).collect(),
         months: s.months.iter().map(|m| month(m.index)).collect(),
         overview: want(ViewId::Overview).then(|| overview(&c)),
+        card: want(ViewId::Card).then(|| card(&c)),
         time: want(ViewId::Time).then(|| time(&c)),
         habits: want(ViewId::Habits).then(|| habits(&c)),
         artists: want(ViewId::Artists).then(|| artists(&c)),
@@ -324,10 +330,6 @@ pub struct Overview {
     pub last_day: String,
     pub monthly_ms: Vec<u64>,
     pub years: Vec<YearRow>,
-    /// The five artists and tracks with the most time, music only: what the
-    /// summary card shows.
-    pub top_artists: Vec<Named>,
-    pub top_tracks: Vec<TitleMs>,
 }
 
 #[derive(Serialize)]
@@ -351,11 +353,7 @@ pub struct YearRow {
 
 fn overview(c: &Cx) -> Overview {
     let (s, ds) = (c.s, c.ds);
-    let top_artists = ranked(&s.groups, Metric::Time, |g| ds.groups[g].kind == Kind::Track);
-    let top_tracks = ranked(&s.items, Metric::Time, |i| ds.items[i].kind == Kind::Track);
     Overview {
-        top_artists: top_artists.iter().take(5).map(|g| Named { name: c.group(*g), ms: s.groups[*g as usize].ms }).collect(),
-        top_tracks: top_tracks.iter().take(5).map(|i| TitleMs { name: ds.item_name(*i).to_string(), artist: c.item_artist(*i as usize), ms: s.items[*i as usize].ms }).collect(),
         total_ms: s.total.ms,
         plays: s.total.plays,
         streams: s.total.records,
@@ -383,6 +381,94 @@ fn overview(c: &Cx) -> Overview {
                 top_track: y.top_item.map(|(i, _)| TrackName { name: ds.item_name(i).to_string(), artist: c.group(ds.item_group(i)) }),
                 top_album: y.top_album.and_then(|(a, _)| ds.albums.get(a as usize)).map(|a| a.name.clone()),
             })
+            .collect(),
+    }
+}
+
+// ---- Summary card ---------------------------------------------------------------
+
+/// How many rows of each list the card can be asked to show.
+const CARD_ROWS: usize = 10;
+
+/// An artist, a track or an album on the card.
+#[derive(Serialize)]
+pub struct CardRow {
+    pub name: String,
+    /// Whose it is, for a track or an album.
+    pub artist: Option<String>,
+    pub ms: u64,
+    pub plays: u32,
+}
+
+/// Everything the summary card can be made of: the page lets the visitor
+/// choose which of it is drawn. Music only in the lists, unless the filter
+/// asks for podcasts or audiobooks.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Card {
+    pub total_ms: u64,
+    pub plays: u32,
+    pub tracks: u32,
+    pub artists: u32,
+    pub albums: u32,
+    pub active_days: u32,
+    pub first_day: String,
+    pub last_day: String,
+    /// Artists not heard before the period.
+    pub new_artists: u32,
+    pub longest_streak: u32,
+    pub sessions: u32,
+    pub longest_session_ms: u64,
+    pub biggest_day: DayMs,
+    /// 0 to 23, and 0 (Monday) to 6.
+    pub peak_hour: usize,
+    pub peak_weekday: usize,
+    /// Only where the extended history has records.
+    pub skip_rate: Option<f64>,
+    pub shuffle_rate: Option<f64>,
+    pub top_artists: Vec<CardRow>,
+    pub top_tracks: Vec<CardRow>,
+    pub top_albums: Vec<CardRow>,
+}
+
+fn card(c: &Cx) -> Card {
+    let (s, ds) = (c.s, c.ds);
+    let music = |k: Kind| k == Kind::Track || c.x.any_kind;
+    let hw = &s.hour_weekday;
+    let by_hour: Vec<u64> = (0..24).map(|h| hw.iter().map(|d| d[h]).sum()).collect();
+    let by_weekday: Vec<u64> = hw.iter().map(|d| d.iter().sum()).collect();
+    // The first of equal peaks, as in the Habits view.
+    let peak = |v: &[u64]| (0..v.len()).max_by_key(|i| (v[*i], std::cmp::Reverse(*i))).unwrap_or(0);
+    let big = (0..s.daily_ms.len()).max_by_key(|i| (s.daily_ms[*i], std::cmp::Reverse(*i))).unwrap_or(0);
+    let row = |name: String, artist: Option<String>, a: &Agg| CardRow { name, artist, ms: a.ms, plays: a.plays };
+    Card {
+        total_ms: s.total.ms,
+        plays: s.total.plays,
+        tracks: s.distinct_items,
+        artists: s.distinct_artists,
+        albums: s.distinct_albums,
+        active_days: s.streaks.active_days,
+        first_day: day(s.first_day),
+        last_day: day(s.last_day),
+        new_artists: (0..s.groups.len()).filter(|g| s.groups[*g].records > 0 && ds.groups[*g].kind == Kind::Track && !s.group_before[*g]).count() as u32,
+        longest_streak: s.streaks.longest.0,
+        sessions: s.sessions.count,
+        longest_session_ms: s.sessions.longest.map_or(0, |(_, ms, _)| ms),
+        biggest_day: DayMs { day: day(s.first_day + big as i32), ms: s.daily_ms.get(big).copied().unwrap_or(0) },
+        peak_hour: peak(&by_hour),
+        peak_weekday: peak(&by_weekday),
+        skip_rate: rate(s.total.skips, s.total.ext),
+        shuffle_rate: rate(s.total.shuffle, s.total.ext),
+        top_artists: ranked(&s.groups, Metric::Time, |g| music(ds.groups[g].kind)).iter().take(CARD_ROWS).map(|g| row(c.group(*g), None, &s.groups[*g as usize])).collect(),
+        top_tracks: ranked(&s.items, Metric::Time, |i| music(ds.items[i].kind))
+            .iter()
+            .take(CARD_ROWS)
+            .map(|i| row(ds.item_name(*i).to_string(), Some(c.item_artist(*i as usize)), &s.items[*i as usize]))
+            .collect(),
+        top_albums: ranked(&s.albums, Metric::Time, |_| true)
+            .iter()
+            .take(CARD_ROWS)
+            .map(|a| row(ds.albums[*a as usize].name.clone(), Some(c.group(ds.albums[*a as usize].group)), &s.albums[*a as usize]))
             .collect(),
     }
 }
@@ -792,7 +878,9 @@ fn tracks(c: &Cx) -> Tracks {
         plays_per_track: s.music.plays as f64 / s.distinct_items.max(1) as f64,
         by_time: list(&ranked(&s.items, Metric::Time, keep), o.limit, row),
         by_plays,
-        has_albums: !ds.albums.is_empty(),
+        // Albums that a kept stream names: a file rejected part-way leaves its
+        // names in the table.
+        has_albums: ds.plays.iter().any(|p| (p.album as usize) < ds.albums.len()),
         albums_by_time: list(&ranked(&s.albums, Metric::Time, keep_album), o.limit, album),
         albums_by_plays: list(&ranked(&s.albums, Metric::Plays, keep_album), o.limit, album),
         forgotten: list(&forgotten, o.limit, row),

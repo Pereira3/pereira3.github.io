@@ -7,7 +7,7 @@ import {
 	getReport,
 	localTimeZone,
 } from "@/projects/SpotifyStats/engine";
-import { count, date } from "@/projects/SpotifyStats/format";
+import { count, date, reason } from "@/projects/SpotifyStats/format";
 import type {
 	Content,
 	Period,
@@ -15,8 +15,8 @@ import type {
 	ReportFilter,
 	Summary,
 	ViewId,
-	ViewInfo,
 } from "@/projects/SpotifyStats/types";
+import { ViewMenu } from "@/projects/SpotifyStats/ViewMenu";
 import { views } from "@/projects/SpotifyStats/views";
 import type { ViewProps, ViewQuery } from "@/projects/SpotifyStats/views";
 import styles from "@/projects/SpotifyStats/SpotifyStats.module.css";
@@ -31,10 +31,10 @@ type Choices = {
 	includePrivate: boolean;
 };
 
-// A report as it's shown: the view it was asked for and the request that got it.
 // What the engine is asked: always for exactly one view.
 type Request = ReportFilter & { views: [ViewId] };
 
+// A report as it's shown: the view it was asked for and the request that got it.
 type Shown = { view: ViewId; report: Report; request: Request };
 
 const KINDS: Record<Summary["kind"], string> = {
@@ -59,19 +59,12 @@ function isWholeDay(day: string): boolean {
 	return year >= FIRST_YEAR && year <= LAST_YEAR;
 }
 
-// Why a view can't be opened with this export.
-function reason(view: ViewInfo): string {
-	return view.needsExtended
-		? "Needs the extended streaming history"
-		: "Not in this export";
-}
-
 type DashboardProps = {
 	summary: Summary;
 	onClose: () => void;
 };
 
-// An open export: what it covers, the period and content choices, the seventeen views
+// An open export: what it covers, the period and content choices, the eighteen views
 // and the one being shown. Only the shown view's figures are asked of the engine, and
 // while new ones are on their way the ones on screen stay.
 export function Dashboard({ summary, onClose }: DashboardProps) {
@@ -326,7 +319,7 @@ export function Dashboard({ summary, onClose }: DashboardProps) {
 					</>
 				)}
 				<p className={styles.field}>
-					<label htmlFor={`${id}-content`}>Content</label>
+					<label htmlFor={`${id}-content`}>Show</label>
 					<select
 						id={`${id}-content`}
 						className={styles.select}
@@ -366,65 +359,24 @@ export function Dashboard({ summary, onClose }: DashboardProps) {
 				)}
 			</div>
 
-			{/* On a wide screen, the views are a row of buttons… */}
-			<nav className={styles.tabs} aria-label="Views">
-				<ul>
-					{summary.views.map((info) => (
-						<li key={info.id}>
-							<button
-								type="button"
-								className={styles.tab}
-								aria-current={
-									info.id === view ? "true" : undefined
-								}
-								// Not `disabled`, which would hide the button from the
-								// keyboard and with it the reason it can't be used.
-								aria-disabled={!info.available || undefined}
-								title={
-									info.available ? undefined : reason(info)
-								}
-								onClick={() =>
-									info.available && setView(info.id)
-								}
-							>
-								{info.name}
-								{!info.available && (
-									<span className="visually-hidden">
-										{" "}
-										({reason(info)})
-									</span>
-								)}
-							</button>
-						</li>
-					))}
-				</ul>
-			</nav>
-			{/* …and on a phone, one list, which takes far less room. */}
-			<p className={`${styles.field} ${styles.viewField}`}>
-				<label htmlFor={`${id}-view`}>View</label>
-				<select
-					id={`${id}-view`}
-					className={styles.select}
-					value={view}
-					onChange={(event) => setView(event.target.value as ViewId)}
-				>
-					{summary.views.map((info) => (
-						<option
-							key={info.id}
-							value={info.id}
-							disabled={!info.available}
-						>
-							{info.name}
-							{!info.available &&
-								` (${reason(info).toLowerCase()})`}
-						</option>
-					))}
-				</select>
-			</p>
+			<ViewMenu
+				views={summary.views}
+				view={view}
+				onPick={setView}
+				content={choices.content}
+				selectId={`${id}-view`}
+			/>
 			{unavailable.length > 0 && (
 				<p className={styles.unavailable}>
-					{unavailable.map((info) => info.name).join(", ")}:{" "}
-					{reasons.join("; ").toLowerCase()}.
+					{reasons
+						.map(
+							(why) =>
+								`${unavailable
+									.filter((info) => reason(info) === why)
+									.map((info) => info.name)
+									.join(", ")}: ${why.toLowerCase()}.`,
+						)
+						.join(" ")}
 				</p>
 			)}
 

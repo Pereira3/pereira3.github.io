@@ -23,7 +23,7 @@ type the name of any page, project or note and jump to it. **Settings** switches
 light and dark mode, picks a color theme, and chooses which entries stay in the bar.
 
 **Privacy**: there are no cookies, analytics or trackers. The only things saved are your
-theme, color theme and which entries the menu keeps in its bar, in your own browser, plus a note that the welcome
+theme, color theme, which entries the menu keeps in its bar and which News sources you ticked, in your own browser, plus a note that the welcome
 already played, forgotten when you close the tab. The one exception is _Are You
 Human?_'s leaderboard, stored with [Supabase](https://supabase.com):
 
@@ -144,7 +144,7 @@ fetched as soon as the browser is idle, so opening them doesn't wait (see
 #### Spotify Stats
 
 Opens a Spotify data export (account data or extended streaming history), as the zip
-Spotify sends or as the folder it unpacks to, and shows its statistics in seventeen views: hours, artists, tracks, habits, each month and year's favourites, discoveries, records, playlists, skips, devices, countries and more. It can also make lists of tracks to turn into playlists (as a CSV file, or as Spotify links to paste into the Spotify app) and a summary picture to share; both are built on the device and saved by the browser.
+Spotify sends or as the folder it unpacks to, and shows its statistics in eighteen views: hours, artists, tracks, habits, each month and year's favourites, discoveries, records, playlists, skips, devices, countries and more. It can also make lists of tracks to turn into playlists (as a CSV file, or as Spotify links to paste into the Spotify app) and a summary picture to share; both are built on the device and saved by the browser.
 The page is in [src/projects/SpotifyStats](src/projects/SpotifyStats); the numbers come
 from an engine written in Rust, in [spotify-stats](spotify-stats), compiled to WebAssembly
 and run in a worker. The built engine isn't kept in git, so build it before running or

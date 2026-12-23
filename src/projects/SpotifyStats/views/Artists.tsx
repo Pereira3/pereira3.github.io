@@ -41,6 +41,13 @@ export function ArtistsView({
 	setQuery,
 	loading,
 }: ViewProps<"artists">) {
+	// What the chart of first hearings counts, which follows what is shown.
+	const newNames = {
+		all: "Artists and shows",
+		music: "Artists",
+		podcasts: "Shows",
+		audiobooks: "Audiobooks",
+	}[report.filter.content];
 	const [rank, setRank] = useState<Rank>("time");
 	const list = rank === "time" ? data.byTime : data.byPlays;
 	const years = report.years.map(String);
@@ -233,9 +240,9 @@ export function ArtistsView({
 				</Section>
 			)}
 
-			<Section title="Artists and shows heard for the first time, per month">
+			<Section title={`${newNames} heard for the first time, per month`}>
 				<BarChart
-					label="New artists and shows per month"
+					label={`New ${newNames.toLowerCase()} per month`}
 					labels={report.months.map(month)}
 					values={data.newPerMonth}
 					unit="count"

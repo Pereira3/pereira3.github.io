@@ -15,6 +15,7 @@
 // The views, in the order they're listed.
 export type ViewId =
 	| "overview"
+	| "card"
 	| "time"
 	| "habits"
 	| "artists"
@@ -80,11 +81,8 @@ export type Summary = {
 	// visitor's time zone, as Report.range).
 	firstDayUtc: string;
 	lastDayUtc: string;
-	// When the first and the last stream started, in Unix seconds.
-	firstStart: number;
-	lastStart: number;
 	counts: SummaryCounts;
-	// All seventeen views, in order.
+	// All eighteen views, in order.
 	views: ViewInfo[];
 };
 
@@ -93,7 +91,7 @@ export type Summary = {
 export type Period = "all" | "last30" | "last365" | "year" | "custom";
 export type Content = "all" | "music" | "podcasts" | "audiobooks";
 
-// Every field is optional. The first five choose which streams count; changing only
+// Every field is optional. Those down to includePrivate choose which streams count; changing only
 // the others (searches, picks, views, limit) reuses the numbers already computed.
 export type ReportFilter = {
 	// An IANA name such as "Europe/Lisbon" (see localTimeZone in engine.ts). Decides
@@ -102,7 +100,7 @@ export type ReportFilter = {
 	// "all" (default), the last 30 or 365 days of the export, one calendar year (give
 	// `year`), or "custom" (give `from` and `to`).
 	period?: Period;
-	// The year, when period is "year". Report.range.years lists the ones with data.
+	// The year, when period is "year". Report.range.years lists the ones to offer.
 	year?: number;
 	// First and last day, inclusive, as "YYYY-MM-DD", when period is "custom". A
 	// missing one means the export's first or last day.
@@ -180,6 +178,7 @@ export type Report = {
 	// Each view below is missing when it wasn't asked for (ReportFilter.views), when
 	// the export can't fill it (Summary.views says which), or when `empty` is true.
 	overview?: Overview;
+	card?: Card;
 	time?: Time;
 	habits?: Habits;
 	artists?: Artists;
@@ -223,9 +222,63 @@ export type Overview = {
 	monthlyMs: number[];
 	// One row per year, newest first.
 	years: YearRow[];
-	// The five artists and tracks with the most time, music only (the summary card).
-	topArtists: Named[];
-	topTracks: TitleMs[];
+};
+
+export type YearRow = {
+	year: number;
+	ms: number;
+	plays: number;
+	// Days with any listening that year.
+	activeDays: number;
+	// Artists heard for the first time that year (shows or books instead when the
+	// filter asks for podcasts or audiobooks).
+	newArtists: number;
+	// The most listened artist, track and album of the year, by time. Null when the
+	// export has no such name for that year (albums need the extended history).
+	topArtist: string | null;
+	topTrack: { name: string; artist: string } | null;
+	topAlbum: string | null;
+};
+
+// ---- Summary card ----
+
+// An artist, a track or an album on the card. `artist` is whose a track or an album
+// is; null for an artist.
+export type CardRow = {
+	name: string;
+	artist: string | null;
+	ms: number;
+	plays: number;
+};
+
+// Everything the summary card can be made of; the view lets the visitor choose what is
+// drawn. The lists are the ten with the most time, music only unless the filter asks
+// for podcasts or audiobooks.
+export type Card = {
+	totalMs: number;
+	plays: number;
+	tracks: number;
+	artists: number;
+	albums: number;
+	activeDays: number;
+	firstDay: string;
+	lastDay: string;
+	// Artists not heard before the period.
+	newArtists: number;
+	// Days in a row.
+	longestStreak: number;
+	sessions: number;
+	longestSessionMs: number;
+	biggestDay: { day: string; ms: number };
+	// 0 to 23, and 0 (Monday) to 6.
+	peakHour: number;
+	peakWeekday: number;
+	// Null without the extended streaming history.
+	skipRate: number | null;
+	shuffleRate: number | null;
+	topArtists: CardRow[];
+	topTracks: CardRow[];
+	topAlbums: CardRow[];
 };
 
 // ---- Make a playlist ----
@@ -255,21 +308,6 @@ export type MixTrack = {
 export type Mixes = {
 	// The lists with any track (at most 100 each), in a fixed order. Music only.
 	mixes: { key: MixKey; tracks: MixTrack[] }[];
-};
-
-export type YearRow = {
-	year: number;
-	ms: number;
-	plays: number;
-	// Days with any listening that year.
-	activeDays: number;
-	// Artists and shows heard for the first time that year.
-	newArtists: number;
-	// The most listened artist, track and album of the year, by time. Null when the
-	// export has no such name for that year (albums need the extended history).
-	topArtist: string | null;
-	topTrack: { name: string; artist: string } | null;
-	topAlbum: string | null;
 };
 
 // ---- Listening time ------------------------------------------------------------------
@@ -419,7 +457,8 @@ export type Artists = {
 	} | null;
 	// The top 8 artists by time, each with time per year (one per year).
 	acrossYears: { name: string; yearlyMs: number[] }[];
-	// Artists and shows heard for the first time, one per month.
+	// Artists and shows heard for the first time, one per month (only what the filter
+	// asks for, when it asks for one kind).
 	newPerMonth: number[];
 };
 
@@ -754,7 +793,7 @@ export type Devices = {
 	}[];
 	// Every device Spotify recorded, most listened first.
 	platforms: List<{
-		// A short description, such as "Android phone (Phone-1)".
+		// A short description, such as "Android · acme Phone-1".
 		label: string;
 		// Its kind: one of the names in `families`.
 		family: string;

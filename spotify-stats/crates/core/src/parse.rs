@@ -433,7 +433,8 @@ thread_local! {
 }
 
 /// True when the playlist or library file read last held more than is kept
-/// (see [`MAX_PARSED`], `MAX_PLAYLISTS` and `MAX_LIB_ITEMS`). Asking forgets it.
+/// (see [`MAX_PARSED`], and for playlists `MAX_PLAYLISTS` and `MAX_LIB_ITEMS`).
+/// Asking forgets it.
 pub fn take_cut() -> bool {
     CUT.replace(false)
 }
@@ -549,10 +550,10 @@ pub fn parse_library(bytes: &[u8], b: &mut Builder) -> Result<u32, String> {
     let f: LibFile = serde_json::from_slice(strip_bom(bytes)).map_err(|e| format!("not the expected format: {}", describe(&e)))?;
     let lib = &mut b.ds.library;
     lib.present = true;
-    lib.tracks = f.tracks.0.iter().take(MAX_LIB_ITEMS).map(|r| LibTrack { artist: s(&r.artist), name: s(&r.track), album: s(&r.album), added: String::new() }).collect();
-    lib.albums = f.albums.0.iter().take(MAX_LIB_ITEMS).map(|r| (s(&r.artist), s(&r.album))).collect();
-    lib.artists = f.artists.0.iter().take(MAX_LIB_ITEMS).map(|r| s(&r.name)).collect();
-    lib.shows = f.shows.0.iter().take(MAX_LIB_ITEMS).map(|r| s(&r.name)).collect();
+    lib.tracks = f.tracks.0.iter().map(|r| LibTrack { artist: s(&r.artist), name: s(&r.track), album: s(&r.album), added: String::new() }).collect();
+    lib.albums = f.albums.0.iter().map(|r| (s(&r.artist), s(&r.album))).collect();
+    lib.artists = f.artists.0.iter().map(|r| s(&r.name)).collect();
+    lib.shows = f.shows.0.iter().map(|r| s(&r.name)).collect();
     lib.banned_tracks = f.banned_tracks.len() as u32;
     lib.banned_artists = f.banned_artists.len() as u32;
     Ok((lib.tracks.len() + lib.albums.len() + lib.artists.len() + lib.shows.len()) as u32)

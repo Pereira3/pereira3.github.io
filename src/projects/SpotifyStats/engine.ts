@@ -26,9 +26,6 @@ let worker: Worker | null = null;
 let nextId = 1;
 const waiting = new Map<number, Waiting>();
 
-// What a call still waiting for its answer is rejected with when the export is closed
-// under it (see clearExport). The visitor asked for that, or left the page, so it's
-// nothing to show them: callers tell it apart from a real failure and stay silent.
 // The engine crashed while answering (out of memory, usually). The export it held is
 // gone with it, so asking again can't work: only opening the export again can.
 export class EngineCrashed extends Error {
@@ -38,6 +35,9 @@ export class EngineCrashed extends Error {
 	}
 }
 
+// What a call still waiting for its answer is rejected with when the export is closed
+// under it (see clearExport). The visitor asked for that, or left the page, so it's
+// nothing to show them: callers tell it apart from a real failure and stay silent.
 export class ExportClosed extends Error {
 	constructor() {
 		super("The export was closed.");
@@ -45,12 +45,12 @@ export class ExportClosed extends Error {
 	}
 }
 
-// Stops the worker, which frees the export and everything computed from it, and fails
-// whatever was still waiting for an answer.
 // What the engine said when it crashed, until another export is opened or this one
 // is closed.
 let crashed: string | null = null;
 
+// Stops the worker, which frees the export and everything computed from it, and fails
+// whatever was still waiting for an answer.
 function stop(reason: Error) {
 	worker?.terminate();
 	worker = null;

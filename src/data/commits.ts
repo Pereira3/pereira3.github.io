@@ -23,5 +23,6 @@ export const siteCommits: CommitList = {
 
 // Every other ongoing project's commits, read from GitHub (see scripts/githubRepos.ts),
 // by project id: the repo's name in lowercase. Only public commits of public repos, and
-// only what the list shows: the short hash, the first line of the message and the date.
+// only what the list needs: the hash (for the link to the commit), the first line of the
+// message and the date.
 export const repoCommits: Record<string, CommitList> = __REPO_COMMITS__;

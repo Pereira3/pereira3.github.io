@@ -5,7 +5,6 @@ export type Headline = {
 	title: string;
 	link: string;
 	published: Date | null;
-	feed: Feed;
 };
 
 const TIMEOUT_MS = 10_000;
@@ -55,7 +54,6 @@ export async function readFeed(feed: Feed): Promise<Headline[]> {
 				title,
 				link,
 				published: Number.isNaN(date.getTime()) ? null : date,
-				feed,
 			},
 		];
 	});

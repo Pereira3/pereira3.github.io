@@ -57,7 +57,7 @@ export function DataView({ data }: ViewProps<"data">) {
 					{
 						label: "Streams kept",
 						value: num(data.streams),
-						detail: `${num(data.extendedRecords)} extended, ${num(data.accountRecords)} account`,
+						detail: `read: ${num(data.extendedRecords)} extended, ${num(data.accountRecords)} account`,
 					},
 					{
 						label: "Files read",

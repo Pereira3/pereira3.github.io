@@ -86,8 +86,6 @@ pub struct Summary {
     pub has_library: bool,
     pub first_day_utc: String,
     pub last_day_utc: String,
-    pub first_start: i64,
-    pub last_start: i64,
     pub counts: Counts,
     pub views: Vec<ViewInfo>,
 }
@@ -174,11 +172,29 @@ impl Engine {
 
     pub fn summary(&self) -> Summary {
         let ds = &self.ds;
-        let (first, last) = match (ds.plays.first(), ds.plays.last()) {
-            (Some(a), Some(b)) => (a.start(), b.start()),
-            _ => (0, 0),
-        };
-        let groups = |k: Kind| ds.groups.iter().filter(|g| g.kind == k).count();
+        // The earliest and the latest start. Streams are in the order they ended,
+        // so those aren't always the first and the last.
+        let first = ds.plays.iter().map(|p| p.start()).min().unwrap_or(0);
+        let last = ds.plays.iter().map(|p| p.start()).max().unwrap_or(0);
+        // Only what a kept stream refers to is counted: a file rejected part-way
+        // has its streams taken back out, but its names stay in the tables.
+        let mut item_used = vec![false; ds.items.len()];
+        let mut album_used = vec![false; ds.albums.len()];
+        for p in &ds.plays {
+            if let Some(used) = item_used.get_mut(p.item as usize) {
+                *used = true;
+            }
+            if let Some(used) = album_used.get_mut(p.album as usize) {
+                *used = true;
+            }
+        }
+        let mut group_used = vec![false; ds.groups.len()];
+        for (item, _) in ds.items.iter().zip(&item_used).filter(|(_, used)| **used) {
+            if let Some(used) = group_used.get_mut(item.group as usize) {
+                *used = true;
+            }
+        }
+        let groups = |k: Kind| ds.groups.iter().zip(&group_used).filter(|(g, used)| **used && g.kind == k).count();
         let (files_read, files_ignored, files_rejected) = report::file_counts(ds);
         Summary {
             kind: report::export_kind(ds),
@@ -187,15 +203,13 @@ impl Engine {
             has_library: report::has_library(ds),
             first_day_utc: report::date(first.div_euclid(86_400) as i32).unwrap_or_default(),
             last_day_utc: report::date(last.div_euclid(86_400) as i32).unwrap_or_default(),
-            first_start: first,
-            last_start: last,
             counts: Counts {
                 streams: ds.plays.len(),
                 extended_records: ds.report.extended_records,
                 account_records: ds.report.account_records,
-                tracks: ds.items.iter().filter(|i| i.kind == Kind::Track).count(),
+                tracks: ds.items.iter().zip(&item_used).filter(|(i, used)| **used && i.kind == Kind::Track).count(),
                 artists: groups(Kind::Track),
-                albums: ds.albums.len(),
+                albums: album_used.iter().filter(|used| **used).count(),
                 shows: groups(Kind::Episode),
                 audiobooks: groups(Kind::Audiobook),
                 playlists: ds.playlists.len(),
@@ -330,12 +344,12 @@ mod tests {
         assert!(s["counts"]["streams"].as_u64().unwrap() > 2000);
         assert_eq!(s["counts"]["playlists"], 1);
         let views = s["views"].as_array().unwrap();
-        assert_eq!(views.len(), 17);
+        assert_eq!(views.len(), 18);
         assert!(views.iter().all(|v| v["available"] == true));
-        assert_eq!(views[14]["id"], "offlinePrivate");
-        assert_eq!(views[9]["name"], "Make a playlist");
-        assert_eq!(views[6]["name"], "Month by month");
-        assert_eq!(views[4]["name"], "Tracks & albums");
+        assert_eq!(views[15]["id"], "offlinePrivate");
+        assert_eq!(views[10]["name"], "Make a playlist");
+        assert_eq!(views[7]["name"], "Month by month");
+        assert_eq!(views[5]["name"], "Tracks & albums");
 
         let e = engine(false, true);
         let s: Value = serde_json::from_str(&e.summary_json().unwrap()).unwrap();
@@ -536,7 +550,7 @@ mod tests {
     #[test]
     fn playlists_to_make_and_the_card() {
         let mut e = engine(true, false);
-        let r = report(&mut e, r#"{"timeZone":"Europe/Lisbon","views":["mixes","overview","tracks"]}"#);
+        let r = report(&mut e, r#"{"timeZone":"Europe/Lisbon","views":["mixes","card","overview","tracks"]}"#);
         let mixes = r["mixes"]["mixes"].as_array().unwrap();
         let keys: Vec<&str> = mixes.iter().map(|m| m["key"].as_str().unwrap()).collect();
         assert!(keys.starts_with(&["top", "time", "oneEach"]), "{keys:?}");
@@ -555,16 +569,28 @@ mod tests {
         let artists: std::collections::HashSet<&str> = one.iter().map(|t| t["artist"].as_str().unwrap()).collect();
         assert_eq!(artists.len(), one.len());
 
-        let o = &r["overview"];
+        let o = &r["card"];
         // A year's top track is a track and its new artists are artists, though
         // the fake history has podcast episodes far longer than any song.
         let all = report(&mut e, r#"{"views":["overview","artists"]}"#);
         let years = all["overview"]["years"].as_array().unwrap();
         assert!(years.iter().all(|y| y["topTrack"]["name"].as_str().unwrap().starts_with("Song ")));
         assert_eq!(years.iter().map(|y| y["newArtists"].as_u64().unwrap()).sum::<u64>(), all["artists"]["count"].as_u64().unwrap());
-        assert_eq!(o["topArtists"].as_array().unwrap().len(), 5);
-        assert_eq!(o["topTracks"].as_array().unwrap().len(), 5);
-        assert!(o["topArtists"].as_array().unwrap().windows(2).all(|w| w[0]["ms"].as_u64() >= w[1]["ms"].as_u64()));
+        // The card: the same totals as the overview, ten of each list by time,
+        // tracks with their artist and how many times they were played.
+        assert_eq!(o["totalMs"], r["overview"]["totalMs"]);
+        assert_eq!(o["plays"], r["overview"]["plays"]);
+        for list in ["topArtists", "topTracks", "topAlbums"] {
+            let rows = o[list].as_array().unwrap();
+            assert_eq!(rows.len(), 10, "{list}");
+            assert!(rows.windows(2).all(|w| w[0]["ms"].as_u64() >= w[1]["ms"].as_u64()));
+            assert!(rows.iter().all(|row| row["name"].as_str().unwrap().starts_with(if list == "topArtists" { "Artist " } else if list == "topTracks" { "Song " } else { "" })));
+        }
+        assert!(o["topTracks"][0]["plays"].as_u64().unwrap() > 0 && o["topTracks"][0]["artist"].as_str().unwrap().starts_with("Artist "));
+        assert!(o["topArtists"][0]["artist"].is_null());
+        assert!(o["skipRate"].as_f64().is_some() && o["peakHour"].as_u64().unwrap() < 24 && o["peakWeekday"].as_u64().unwrap() < 7);
+        assert!(o["longestStreak"].as_u64().unwrap() >= 1 && o["biggestDay"]["ms"].as_u64().unwrap() > 0);
+        assert!(o["newArtists"].as_u64() <= o["artists"].as_u64());
 
         // A URI that is not a track's 22 characters is not kept.
         let bad = r#"[{"ts":"2021-03-04T10:00:00Z","ms_played":200000,"master_metadata_track_name":"T","master_metadata_album_artist_name":"A","spotify_track_uri":"spotify:track:<script>alert(1)</script>"}]"#;
@@ -786,6 +812,30 @@ mod tests {
         let r: Value = serde_json::from_str(&out).unwrap();
         assert_eq!(r["data"]["filesRejected"], 2);
         assert_eq!(r["data"]["streams"], 105);
+    }
+
+    /// A file rejected part-way adds no stream, and none of its names to the
+    /// header's counts or to what the views offer.
+    #[test]
+    fn a_file_rejected_part_way_adds_nothing() {
+        let good = fx::export_files(false, true, 50);
+        let before = Engine::load(&fx::zip_bytes(&good).unwrap()).unwrap().summary().counts;
+
+        let broken = r#"[{"ts":"2021-05-01T10:00:00Z","ms_played":200000,"master_metadata_track_name":"Only Here","master_metadata_album_artist_name":"Only Here Artist","master_metadata_album_album_name":"Only Here Album","spotify_track_uri":"spotify:track:onlyhere"},{"ts": "#;
+        let mut files = good.clone();
+        files.push(("x/Streaming_History_Audio_cut.json".to_string(), broken.as_bytes().to_vec()));
+        let mut e = Engine::load(&fx::zip_bytes(&files).unwrap()).unwrap();
+        let after = e.summary().counts;
+        assert_eq!(
+            (after.streams, after.tracks, after.artists, after.albums, after.shows),
+            (before.streams, before.tracks, before.artists, before.albums, before.shows)
+        );
+        let out = e.report_json(r#"{"views":["data","tracks"]}"#).unwrap();
+        assert!(!out.contains("Only Here"));
+        let r: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(r["data"]["filesRejected"], 1);
+        // The account data names no albums, and the broken file's one doesn't count.
+        assert_eq!(r["tracks"]["hasAlbums"], false);
     }
 
     /// Loads files the way the page's worker does: every file is listed, and

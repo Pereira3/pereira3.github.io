@@ -9,7 +9,6 @@ import {
 	share,
 } from "@/projects/SpotifyStats/format";
 import type { ViewProps } from "@/projects/SpotifyStats/views/props";
-import { SummaryCard } from "@/projects/SpotifyStats/views/SummaryCard";
 import {
 	BarChart,
 	DataTable,
@@ -20,9 +19,15 @@ import {
 
 const DAY_MS = 86_400_000;
 
-// Overview: the headline totals, the hours of each month, each year at a glance, and a
-// picture of it all to keep.
+// Overview: the headline totals, the hours of each month and each year at a glance.
 export function OverviewView({ data, report }: ViewProps<"overview">) {
+	// What a year's columns hold follows what is shown.
+	const heads = {
+		all: ["New artists", "Top artist", "Top track"],
+		music: ["New artists", "Top artist", "Top track"],
+		podcasts: ["New shows", "Top show", "Top episode"],
+		audiobooks: ["New audiobooks", "Top audiobook", "Top chapter"],
+	}[report.filter.content];
 	const activeDays = Math.max(data.activeDays, 1);
 	const calendarDays = Math.max(data.calendarDays, 1);
 	const musicMs = Math.max(data.totalMs - data.podcastMs, 0);
@@ -120,16 +125,16 @@ export function OverviewView({ data, report }: ViewProps<"overview">) {
 							align: "end",
 						},
 						{
-							header: "New artists",
+							header: heads[0],
 							cell: (row) => num(row.newArtists),
 							align: "end",
 						},
 						{
-							header: "Top artist",
+							header: heads[1],
 							cell: (row) => row.topArtist ?? NONE,
 						},
 						{
-							header: "Top track",
+							header: heads[2],
 							cell: (row) => row.topTrack?.name ?? NONE,
 							sub: (row) => row.topTrack?.artist,
 						},
@@ -146,10 +151,6 @@ export function OverviewView({ data, report }: ViewProps<"overview">) {
 					]}
 				/>
 			</Section>
-
-			{data.topArtists.length > 0 && (
-				<SummaryCard data={data} report={report} />
-			)}
 		</>
 	);
 }

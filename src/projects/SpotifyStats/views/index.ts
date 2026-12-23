@@ -1,8 +1,9 @@
-// The seventeen views, by id, in the order the engine lists them. Each is one file here
+// The eighteen views, by id, in the order the engine lists them. Each is one file here
 // exporting one component; views/props.ts says what they're all given.
 import type { ComponentType } from "react";
 import type { ViewId } from "@/projects/SpotifyStats/types";
 import { ArtistsView } from "@/projects/SpotifyStats/views/Artists";
+import { CardView } from "@/projects/SpotifyStats/views/Card";
 import { CountriesView } from "@/projects/SpotifyStats/views/Countries";
 import { DataView } from "@/projects/SpotifyStats/views/Data";
 import { DevicesView } from "@/projects/SpotifyStats/views/Devices";
@@ -25,6 +26,7 @@ export type { ViewProps, ViewQuery } from "@/projects/SpotifyStats/views/props";
 
 export const views: { [Id in ViewId]: ComponentType<ViewProps<Id>> } = {
 	overview: OverviewView,
+	card: CardView,
 	time: TimeView,
 	habits: HabitsView,
 	artists: ArtistsView,

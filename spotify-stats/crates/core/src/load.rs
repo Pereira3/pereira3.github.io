@@ -76,7 +76,8 @@ impl Taker {
                 let before = b.ds.plays.len();
                 // Records are added while the file is still being read. If it turns
                 // out to be broken further on, take them back out, so a file listed
-                // as rejected adds nothing to the stats.
+                // as rejected adds nothing to the stats. (The names it brought stay
+                // in the tables, unused: whoever counts names counts the used ones.)
                 let c = match parse::parse_history(&e.bytes, e.role == Role::ExtendedVideo, b) {
                     Ok(c) => c,
                     Err(err) => {

@@ -107,11 +107,8 @@ pub struct YearStats {
     pub music_ms: u64,
     pub podcast_ms: u64,
     pub audiobook_ms: u64,
-    pub video_ms: u64,
     pub offline_ms: u64,
     pub private_ms: u64,
-    pub private_records: u32,
-    pub offline_records: u32,
     pub hours: [u64; 24],
     pub family_ms: [u64; 12],
     pub active_days: u32,
@@ -126,8 +123,6 @@ pub struct MonthStats {
     /// year * 12 + month0
     pub index: i32,
     pub all: Agg,
-    pub offline: u32,
-    pub private: u32,
     pub new_groups: u32,
 }
 
@@ -172,7 +167,6 @@ pub struct Stats {
     pub video: Agg,
     pub offline: Agg,
     pub private: Agg,
-    pub unknown_content: Agg,
     pub under_30s: u32,
 
     /// One entry per day from `first_day` to `last_day`.
@@ -421,7 +415,7 @@ pub fn compute(ds: &Dataset, f: &Filter) -> Stats {
             Kind::Track => s.music.add(p, day, done),
             Kind::Episode => s.podcasts.add(p, day, done),
             Kind::Audiobook => s.audiobooks.add(p, day, done),
-            Kind::Unknown => s.unknown_content.add(p, day, done),
+            Kind::Unknown => {}
         }
         if p.has(flag::VIDEO) {
             s.video.add(p, day, done);
@@ -451,22 +445,15 @@ pub fn compute(ds: &Dataset, f: &Filter) -> Stats {
             Kind::Audiobook => y.audiobook_ms += ms,
             Kind::Unknown => {}
         }
-        if p.has(flag::VIDEO) {
-            y.video_ms += ms;
-        }
         if p.has(flag::OFFLINE) {
             y.offline_ms += ms;
-            y.offline_records += 1;
         }
         if p.has(flag::INCOGNITO) {
             y.private_ms += ms;
-            y.private_records += 1;
         }
         let mi = year * 12 + month0 as i32;
         let m = month_map.entry(mi).or_insert_with(|| MonthStats { index: mi, ..Default::default() });
         m.all.add(p, day, done);
-        m.offline += p.has(flag::OFFLINE) as u32;
-        m.private += p.has(flag::INCOGNITO) as u32;
 
         if p.item != NONE {
             let it = p.item as usize;
@@ -631,11 +618,15 @@ pub fn compute(ds: &Dataset, f: &Filter) -> Stats {
             continue;
         }
         let (y, m, _) = civil_from_days(a.first);
-        if let Some(mm) = month_map.get_mut(&(y * 12 + m as i32 - 1)) {
-            mm.new_groups += 1;
+        // The month's count is of artists and shows, unless the filter asks for
+        // something else.
+        if matches!(ds.groups[g].kind, Kind::Track | Kind::Episode) || f.content != Content::All {
+            if let Some(mm) = month_map.get_mut(&(y * 12 + m as i32 - 1)) {
+                mm.new_groups += 1;
+            }
         }
         // A year's new artists are artists, unless the filter asks for
-        // podcasts or audiobooks; the month's count is of artists and shows.
+        // podcasts or audiobooks.
         if ds.groups[g].kind == Kind::Track || f.content != Content::All {
             if let Some(yy) = year_map.get_mut(&y) {
                 yy.new_groups += 1;
