@@ -144,7 +144,7 @@ fetched as soon as the browser is idle, so opening them doesn't wait (see
 #### Spotify Stats
 
 Opens a Spotify data export (account data or extended streaming history), as the zip
-Spotify sends or as the folder it unpacks to, and shows its statistics: hours, artists, tracks, habits, skips, devices, countries and more.
+Spotify sends or as the folder it unpacks to, and shows its statistics in sixteen views: hours, artists, tracks, habits, each month and year's favourites, discoveries, records, playlists, skips, devices, countries and more.
 The page is in [src/projects/SpotifyStats](src/projects/SpotifyStats); the numbers come
 from an engine written in Rust, in [spotify-stats](spotify-stats), compiled to WebAssembly
 and run in a worker. The built engine isn't kept in git, so build it before running or

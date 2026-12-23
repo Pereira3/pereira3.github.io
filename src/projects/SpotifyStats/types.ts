@@ -20,6 +20,9 @@ export type ViewId =
 	| "artists"
 	| "tracks"
 	| "podcasts"
+	| "timeline"
+	| "discovery"
+	| "records"
 	| "skips"
 	| "shuffle"
 	| "devices"
@@ -80,7 +83,7 @@ export type Summary = {
 	firstStart: number;
 	lastStart: number;
 	counts: SummaryCounts;
-	// All thirteen views, in order.
+	// All sixteen views, in order.
 	views: ViewInfo[];
 };
 
@@ -181,6 +184,9 @@ export type Report = {
 	artists?: Artists;
 	tracks?: Tracks;
 	podcasts?: Podcasts;
+	timeline?: Timeline;
+	discovery?: Discovery;
+	records?: Records;
 	skips?: Skips;
 	shuffle?: Shuffle;
 	devices?: Devices;
@@ -478,6 +484,136 @@ export type Podcasts = {
 	chapters: List<ItemRow>;
 };
 
+// ---- Month by month, Discovery & loyalty, Records -----------------------------------------
+// In these three, "artist" and "track" mean music while the filter shows every kind of
+// content, so that a long podcast episode doesn't top every list. When the filter asks
+// for podcasts or audiobooks, shows and episodes (or titles and chapters) take their
+// place.
+
+// A track or an album with its artist and the time on it.
+export type TitleMs = { name: string; artist: string; ms: number };
+
+export type MonthRow = {
+	month: string;
+	ms: number;
+	plays: number;
+	// Different artists and tracks that month.
+	artists: number;
+	tracks: number;
+	// The most listened ones, by time. Null when nothing that month has a name.
+	topArtist: Named | null;
+	topTrack: TitleMs | null;
+};
+
+// How many months something was the most listened of. `artist` is "" for an artist.
+export type Reign = { name: string; artist: string; months: number };
+
+export type Timeline = {
+	// The months with listening, newest first.
+	months: MonthRow[];
+	// One per year, newest first: the five most listened artists, tracks and albums
+	// (albums need the extended history; the list is empty without it).
+	years: {
+		year: number;
+		ms: number;
+		artists: Named[];
+		tracks: TitleMs[];
+		albums: TitleMs[];
+	}[];
+	// The ten artists and tracks that topped the most months.
+	artistReigns: Reign[];
+	trackReigns: Reign[];
+};
+
+export type Discovery = {
+	// Time on tracks in the very month they were first heard, and its share of the
+	// time on named tracks. The export's first month counts whole: everything is new.
+	newMs: number;
+	newShare: number;
+	// The same share, one per month: of that month's time on named tracks.
+	monthlyNewShare: number[];
+	// Different artists and tracks, one per month.
+	monthlyArtists: number[];
+	monthlyTracks: number[];
+	// Share of the year's time that its ten most listened artists make up, one per year.
+	yearlyTop10Share: number[];
+	// One per year, newest first: how many artists were first heard that year, and the
+	// five of them listened to the most since (ms is over the whole period).
+	finds: { year: number; count: number; artists: Named[] }[];
+	// Played 20 times or more, then not at all in the last year of the period. Most
+	// listened first.
+	dropped: List<{
+		name: string;
+		ms: number;
+		plays: number;
+		first: string | null;
+		last: string | null;
+	}>;
+	// Artists who came back after 180 days or more away: the longest absence of each
+	// (`from` is the last day before it, `to` the day they returned). Longest first.
+	comebacks: List<{
+		name: string;
+		days: number;
+		from: string;
+		to: string;
+		ms: number;
+	}>;
+	// Artists by the number of different months (and days) they were listened in.
+	loyal: List<{
+		name: string;
+		months: number;
+		days: number;
+		ms: number;
+		first: string | null;
+		last: string | null;
+	}>;
+	// Artists played 5 times or more on a single day and never again.
+	oneDay: List<{ name: string; day: string; plays: number; ms: number }>;
+};
+
+// A stream and when it started ("YYYY-MM-DD HH:MM", local time).
+export type Moment = { name: string; artist: string; at: string };
+
+// The longest run of days in a row with a play. `artist` is "" for an artist.
+export type StreakRow = {
+	name: string;
+	artist: string;
+	days: number;
+	from: string;
+};
+
+export type Records = {
+	// The first and the last stream with a title. Null when none has one.
+	first: Moment | null;
+	last: Moment | null;
+	// The 1st, 100th, 500th, 1,000th… play: its day and its track (name is "" when
+	// that stream has no title). Only the ones reached.
+	milestones: { n: number; day: string; name: string; artist: string }[];
+	// The longest single stream.
+	longestStream: {
+		name: string;
+		artist: string;
+		ms: number;
+		day: string;
+	} | null;
+	// The week (its Monday), the month ("YYYY-MM") and the year with the most time.
+	biggestWeek: { when: string; ms: number };
+	biggestMonth: { when: string; ms: number };
+	biggestYear: { when: string; ms: number };
+	// The days with the most plays, the most different artists and different tracks.
+	mostPlaysDay: { day: string; count: number };
+	mostArtistsDay: { day: string; count: number };
+	mostTracksDay: { day: string; count: number };
+	// The 50 biggest days spent on one artist.
+	artistDays: { name: string; day: string; ms: number }[];
+	// A track played 3 times or more in a row with nothing else in between: the 50
+	// longest runs.
+	loops: { name: string; artist: string; plays: number; day: string }[];
+	// Runs of 3 days or more, longest first.
+	artistStreaks: List<StreakRow>;
+	trackStreaks: List<StreakRow>;
+};
+
 // ---- Skips & control (extended history only) --------------------------------------------
 
 // Why streams started or ended.
@@ -506,6 +642,9 @@ export type Skips = {
 	averageMs: number;
 	// Skip rate, one per month.
 	monthlySkipRate: number[];
+	// Skip rate by hour of the day (24) and by weekday (7, Monday first).
+	hourlySkipRate: number[];
+	weekdaySkipRate: number[];
 	// The ten most common ways streams started and ended, most common first.
 	starts: Reason[];
 	ends: Reason[];
@@ -553,6 +692,8 @@ export type Shuffle = {
 	// Share of streams on shuffle, one per month and one per year.
 	monthlyRate: number[];
 	yearlyRate: number[];
+	// The same by hour of the day (24).
+	hourlyRate: number[];
 	// The same per kind of device, most listened device first.
 	byDevice: { name: string; rate: number }[];
 };
@@ -573,6 +714,8 @@ export type Devices = {
 		last: string | null;
 		// Time on it, one per year.
 		yearlyMs: number[];
+		// Time on it in each hour of the day (24).
+		hourlyMs: number[];
 	}[];
 	// Every device Spotify recorded, most listened first.
 	platforms: List<{
@@ -687,11 +830,21 @@ export type Library = {
 	selected: {
 		index: number;
 		name: string;
+		// Tracks of it that were never played.
+		neverPlayed: number;
+		// The artists with the most tracks in it (at most ten), and the tracks added
+		// per year, oldest first (`name` is the year; empty without dates).
+		artists: { name: string; tracks: number }[];
+		addedYears: { name: string; tracks: number }[];
+		// ms, plays and last (the last day played, in UTC) are over the whole history.
 		tracks: List<{
 			name: string;
 			artist: string;
 			album: string;
 			added: string;
+			ms: number;
+			plays: number;
+			last: string | null;
 		}>;
 	} | null;
 	// Saved tracks, most listened first. ms is 0 for the ones never played.
@@ -702,6 +855,25 @@ export type Library = {
 		ms: number;
 		plays: number;
 	}>;
+	// Tracks that are in two playlists or more, the most shared first. `names` has the
+	// first five of those playlists.
+	shared: List<{
+		name: string;
+		artist: string;
+		playlists: number;
+		names: string[];
+	}>;
+	// The 50 pairs of playlists with the most tracks in common. `share` is out of the
+	// smaller playlist's tracks.
+	overlaps: { a: string; b: string; shared: number; share: number }[];
+	// Tracks added to playlists per month, from the first month with a date to the
+	// last, gaps included. Both empty when the export gives no dates.
+	added: { months: string[]; tracks: number[] };
+	// Artists by how many different tracks of theirs are in playlists.
+	playlistArtists: List<{ name: string; tracks: number; playlists: number }>;
+	// Tracks played 10 times or more that are in no playlist and not saved, most
+	// played first.
+	unsaved: List<{ name: string; artist: string; ms: number; plays: number }>;
 };
 
 // ---- Your data -------------------------------------------------------------------------

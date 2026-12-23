@@ -20,8 +20,8 @@ fn main() {
         }
     };
     let load = t.elapsed();
-    let tz = chrono_tz::UTC;
-    let (a, b) = stats::day_range(&ds, tz);
+    let tz = stats::Tz::UTC;
+    let (a, b) = stats::day_range(&ds, tz.clone());
     let t = Instant::now();
     let s = stats::compute(&ds, &Filter { tz, from_day: a, to_day: b, content: Content::All, include_private: true });
     let r = &ds.report;

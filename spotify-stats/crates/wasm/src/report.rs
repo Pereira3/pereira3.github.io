@@ -1,4 +1,4 @@
-//! Everything the thirteen views show, as plain data.
+//! Everything the sixteen views show, as plain data.
 //!
 //! The numbers come from `core::stats`; this module only picks, ranks, caps
 //! and names them. Durations are milliseconds, rates are fractions from 0 to
@@ -9,6 +9,7 @@
 //! in the website; change both together.
 
 use serde::{Deserialize, Serialize};
+use spotify_stats_core::extras::Extras;
 use spotify_stats_core::stats::{active_families, civil_from_days, ranked, ratio, weekday, Agg, Content, LibraryStats, Metric, Stats};
 use spotify_stats_core::{countries, Dataset, FileStatus, Kind};
 
@@ -27,6 +28,9 @@ pub enum ViewId {
     Artists,
     Tracks,
     Podcasts,
+    Timeline,
+    Discovery,
+    Records,
     Skips,
     Shuffle,
     Devices,
@@ -37,13 +41,16 @@ pub enum ViewId {
 }
 
 impl ViewId {
-    pub const ALL: [ViewId; 13] = [
+    pub const ALL: [ViewId; 16] = [
         ViewId::Overview,
         ViewId::Time,
         ViewId::Habits,
         ViewId::Artists,
         ViewId::Tracks,
         ViewId::Podcasts,
+        ViewId::Timeline,
+        ViewId::Discovery,
+        ViewId::Records,
         ViewId::Skips,
         ViewId::Shuffle,
         ViewId::Devices,
@@ -60,6 +67,9 @@ impl ViewId {
             ViewId::Artists => "Artists",
             ViewId::Tracks => "Tracks & albums",
             ViewId::Podcasts => "Podcasts & more",
+            ViewId::Timeline => "Month by month",
+            ViewId::Discovery => "Discovery & loyalty",
+            ViewId::Records => "Records",
             ViewId::Skips => "Skips & control",
             ViewId::Shuffle => "Shuffle",
             ViewId::Devices => "Devices",
@@ -163,6 +173,7 @@ pub struct Named {
 struct Cx<'a> {
     ds: &'a Dataset,
     s: &'a Stats,
+    x: &'a Extras,
     o: &'a Options,
 }
 
@@ -236,6 +247,12 @@ pub struct Report {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub podcasts: Option<Podcasts>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub timeline: Option<Timeline>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub discovery: Option<Discovery>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub records: Option<Records>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub skips: Option<Skips>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shuffle: Option<Shuffle>,
@@ -251,8 +268,8 @@ pub struct Report {
     pub data: Option<Data>,
 }
 
-pub fn build(ds: &Dataset, lib: &LibraryStats, s: &Stats, filter: FilterUsed, range: Range, o: &Options) -> Report {
-    let c = Cx { ds, s, o };
+pub fn build(ds: &Dataset, lib: &LibraryStats, s: &Stats, x: &Extras, filter: FilterUsed, range: Range, o: &Options) -> Report {
+    let c = Cx { ds, s, x, o };
     // A view is left out when it was not asked for, when the export cannot
     // feed it, or when nothing was played under the filter.
     let want = |v: ViewId| o.views.as_ref().is_none_or(|l| l.contains(&v)) && v.available(ds) && !(s.empty && v.follows_filter());
@@ -269,6 +286,9 @@ pub fn build(ds: &Dataset, lib: &LibraryStats, s: &Stats, filter: FilterUsed, ra
         artists: want(ViewId::Artists).then(|| artists(&c)),
         tracks: want(ViewId::Tracks).then(|| tracks(&c)),
         podcasts: want(ViewId::Podcasts).then(|| podcasts(&c)),
+        timeline: want(ViewId::Timeline).then(|| timeline(&c)),
+        discovery: want(ViewId::Discovery).then(|| discovery(&c)),
+        records: want(ViewId::Records).then(|| records(&c)),
         skips: want(ViewId::Skips).then(|| skips(&c)),
         shuffle: want(ViewId::Shuffle).then(|| shuffle(&c)),
         devices: want(ViewId::Devices).then(|| devices(&c)),
@@ -850,6 +870,346 @@ fn podcasts(c: &Cx) -> Podcasts {
     }
 }
 
+// ---- Month by month ---------------------------------------------------------------
+
+/// A track or an album with its artist and the time on it.
+#[derive(Serialize)]
+pub struct TitleMs {
+    pub name: String,
+    pub artist: String,
+    pub ms: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MonthRow {
+    pub month: String,
+    pub ms: u64,
+    pub plays: u32,
+    pub artists: u32,
+    pub tracks: u32,
+    pub top_artist: Option<Named>,
+    pub top_track: Option<TitleMs>,
+}
+
+#[derive(Serialize)]
+pub struct YearTops {
+    pub year: i32,
+    pub ms: u64,
+    pub artists: Vec<Named>,
+    pub tracks: Vec<TitleMs>,
+    pub albums: Vec<TitleMs>,
+}
+
+/// How many months something was the most listened of.
+#[derive(Serialize)]
+pub struct Reign {
+    pub name: String,
+    /// Empty for an artist.
+    pub artist: String,
+    pub months: u32,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Timeline {
+    pub months: Vec<MonthRow>,
+    pub years: Vec<YearTops>,
+    pub artist_reigns: Vec<Reign>,
+    pub track_reigns: Vec<Reign>,
+}
+
+/// How many of the slots each id tops, the most first, cut to ten.
+fn reigns(slots: &[Option<(u32, u64)>]) -> Vec<(u32, u32)> {
+    let mut counts: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
+    for (id, _) in slots.iter().flatten() {
+        *counts.entry(*id).or_default() += 1;
+    }
+    let mut v: Vec<(u32, u32)> = counts.into_iter().collect();
+    v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    v.truncate(10);
+    v
+}
+
+fn timeline(c: &Cx) -> Timeline {
+    let (s, ds, x) = (c.s, c.ds, c.x);
+    let track = |(i, ms): (u32, u64)| TitleMs { name: ds.item_name(i).to_string(), artist: c.item_artist(i as usize), ms };
+    let album = |(a, ms): (u32, u64)| TitleMs { name: ds.albums[a as usize].name.clone(), artist: c.group(ds.albums[a as usize].group), ms };
+    let months = s.months.iter().enumerate().rev().filter(|(_, m)| m.all.records > 0).map(|(i, m)| MonthRow {
+        month: month(m.index),
+        ms: m.all.ms,
+        plays: m.all.plays,
+        artists: x.month_artists[i],
+        tracks: x.month_tracks[i],
+        top_artist: c.top(x.month_top_group[i]),
+        top_track: x.month_top_item[i].map(track),
+    });
+    let years = s.years.iter().enumerate().rev().map(|(i, y)| YearTops {
+        year: y.year,
+        ms: y.all.ms,
+        artists: x.year_top_groups[i].iter().map(|(g, ms)| Named { name: c.group(*g), ms: *ms }).collect(),
+        tracks: x.year_top_items[i].iter().copied().map(track).collect(),
+        albums: x.year_top_albums[i].iter().copied().map(album).collect(),
+    });
+    Timeline {
+        months: months.collect(),
+        years: years.collect(),
+        artist_reigns: reigns(&x.month_top_group).into_iter().map(|(g, months)| Reign { name: c.group(g), artist: String::new(), months }).collect(),
+        track_reigns: reigns(&x.month_top_item).into_iter().map(|(i, months)| Reign { name: ds.item_name(i).to_string(), artist: c.item_artist(i as usize), months }).collect(),
+    }
+}
+
+// ---- Discovery and loyalty ----------------------------------------------------------
+
+#[derive(Serialize)]
+pub struct YearFinds {
+    pub year: i32,
+    /// Artists first heard that year.
+    pub count: usize,
+    /// The ones listened to the most since, best first.
+    pub artists: Vec<Named>,
+}
+
+#[derive(Serialize)]
+pub struct DroppedRow {
+    pub name: String,
+    pub ms: u64,
+    pub plays: u32,
+    pub first: Option<String>,
+    pub last: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct ComebackRow {
+    pub name: String,
+    /// Days without them.
+    pub days: u32,
+    pub from: String,
+    pub to: String,
+    pub ms: u64,
+}
+
+#[derive(Serialize)]
+pub struct LoyalRow {
+    pub name: String,
+    pub months: u32,
+    pub days: u32,
+    pub ms: u64,
+    pub first: Option<String>,
+    pub last: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct OneDayRow {
+    pub name: String,
+    pub day: String,
+    pub plays: u32,
+    pub ms: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Discovery {
+    pub new_ms: u64,
+    pub new_share: f64,
+    pub monthly_new_share: Vec<f64>,
+    pub monthly_artists: Vec<u32>,
+    pub monthly_tracks: Vec<u32>,
+    pub yearly_top10_share: Vec<f64>,
+    pub finds: Vec<YearFinds>,
+    pub dropped: List<DroppedRow>,
+    pub comebacks: List<ComebackRow>,
+    pub loyal: List<LoyalRow>,
+    pub one_day: List<OneDayRow>,
+}
+
+/// An artist counts as dropped after this many plays and a year of silence,
+/// and as back after this many days away.
+const DROPPED_PLAYS: u32 = 20;
+const COMEBACK_DAYS: u32 = 180;
+const ONE_DAY_PLAYS: u32 = 5;
+
+fn discovery(c: &Cx) -> Discovery {
+    let (s, ds, x, o) = (c.s, c.ds, c.x, c.o);
+    // The artists these lists are about: music, unless the filter asks for
+    // podcasts or audiobooks, whose shows and titles then take their place.
+    let mut groups: Vec<u32> = (0..s.groups.len() as u32).filter(|g| s.groups[*g as usize].records > 0 && (x.any_kind || ds.groups[*g as usize].kind == Kind::Track)).collect();
+    groups.sort_by(|a, b| s.groups[*b as usize].ms.cmp(&s.groups[*a as usize].ms).then(a.cmp(b)));
+    let agg = |g: u32| &s.groups[g as usize];
+
+    // By the year each was first heard: how many, and the five most listened.
+    let mut found: std::collections::HashMap<i32, (usize, Vec<u32>)> = std::collections::HashMap::new();
+    for g in &groups {
+        let e = found.entry(civil_from_days(agg(*g).first).0).or_default();
+        e.0 += 1;
+        if e.1.len() < 5 {
+            e.1.push(*g);
+        }
+    }
+    let finds = s.years.iter().rev().map(|y| {
+        let (count, top) = found.remove(&y.year).unwrap_or_default();
+        YearFinds { year: y.year, count, artists: top.iter().map(|g| Named { name: c.group(*g), ms: agg(*g).ms }).collect() }
+    });
+
+    let cutoff = s.last_day - 365;
+    let dropped: Vec<u32> = groups.iter().copied().filter(|g| agg(*g).plays >= DROPPED_PLAYS && agg(*g).last < cutoff).collect();
+    let mut comebacks: Vec<u32> = groups.iter().copied().filter(|g| x.group_gap[*g as usize].days >= COMEBACK_DAYS).collect();
+    comebacks.sort_by_key(|g| (std::cmp::Reverse(x.group_gap[*g as usize].days), *g));
+    let mut loyal: Vec<u32> = groups.iter().copied().filter(|g| x.group_months[*g as usize] >= 2).collect();
+    loyal.sort_by_key(|g| (std::cmp::Reverse(x.group_months[*g as usize]), std::cmp::Reverse(agg(*g).ms), *g));
+    let mut one_day: Vec<u32> = groups.iter().copied().filter(|g| x.group_days[*g as usize] == 1 && agg(*g).plays >= ONE_DAY_PLAYS).collect();
+    one_day.sort_by_key(|g| (std::cmp::Reverse(agg(*g).plays), *g));
+
+    let new_ms: u64 = x.month_new_ms.iter().sum();
+    Discovery {
+        new_ms,
+        new_share: share(new_ms, x.month_named_ms.iter().sum()),
+        monthly_new_share: x.month_new_ms.iter().zip(&x.month_named_ms).map(|(new, all)| share(*new, *all)).collect(),
+        monthly_artists: x.month_artists.clone(),
+        monthly_tracks: x.month_tracks.clone(),
+        yearly_top10_share: x.year_top10_ms.iter().zip(&x.year_named_ms).map(|(top, all)| share(*top, *all)).collect(),
+        finds: finds.collect(),
+        dropped: list(&dropped, o.limit, |g| DroppedRow { name: c.group(g), ms: agg(g).ms, plays: agg(g).plays, first: date(agg(g).first), last: date(agg(g).last) }),
+        comebacks: list(&comebacks, o.limit, |g| {
+            let gap = x.group_gap[g as usize];
+            ComebackRow { name: c.group(g), days: gap.days, from: day(gap.from), to: day(gap.to), ms: agg(g).ms }
+        }),
+        loyal: list(&loyal, o.limit, |g| LoyalRow { name: c.group(g), months: x.group_months[g as usize], days: x.group_days[g as usize], ms: agg(g).ms, first: date(agg(g).first), last: date(agg(g).last) }),
+        one_day: list(&one_day, o.limit, |g| OneDayRow { name: c.group(g), day: day(agg(g).first), plays: agg(g).plays, ms: agg(g).ms }),
+    }
+}
+
+// ---- Records --------------------------------------------------------------------
+
+#[derive(Serialize)]
+pub struct Moment {
+    pub name: String,
+    pub artist: String,
+    /// `YYYY-MM-DD HH:MM`, local time.
+    pub at: String,
+}
+
+#[derive(Serialize)]
+pub struct Milestone {
+    /// Which play: 1, 100, 1000...
+    pub n: u32,
+    pub day: String,
+    /// Empty when that stream has no title.
+    pub name: String,
+    pub artist: String,
+}
+
+#[derive(Serialize)]
+pub struct StreamRecord {
+    pub name: String,
+    pub artist: String,
+    pub ms: u32,
+    pub day: String,
+}
+
+#[derive(Serialize)]
+pub struct Peak {
+    /// A day, a week's Monday (`YYYY-MM-DD`), a month (`YYYY-MM`) or a year.
+    pub when: String,
+    pub ms: u64,
+}
+
+#[derive(Serialize)]
+pub struct DayCount {
+    pub day: String,
+    pub count: u32,
+}
+
+#[derive(Serialize)]
+pub struct ArtistDay {
+    pub name: String,
+    pub day: String,
+    pub ms: u64,
+}
+
+#[derive(Serialize)]
+pub struct LoopRow {
+    pub name: String,
+    pub artist: String,
+    pub plays: u32,
+    pub day: String,
+}
+
+#[derive(Serialize)]
+pub struct StreakRow {
+    pub name: String,
+    /// Empty for an artist.
+    pub artist: String,
+    pub days: u32,
+    pub from: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Records {
+    pub first: Option<Moment>,
+    pub last: Option<Moment>,
+    pub milestones: Vec<Milestone>,
+    pub longest_stream: Option<StreamRecord>,
+    pub biggest_week: Peak,
+    pub biggest_month: Peak,
+    pub biggest_year: Peak,
+    pub most_plays_day: DayCount,
+    pub most_artists_day: DayCount,
+    pub most_tracks_day: DayCount,
+    pub artist_days: Vec<ArtistDay>,
+    pub loops: Vec<LoopRow>,
+    pub artist_streaks: List<StreakRow>,
+    pub track_streaks: List<StreakRow>,
+}
+
+/// A run of days shorter than this is not a streak worth listing.
+const STREAK_DAYS: u32 = 3;
+
+fn records(c: &Cx) -> Records {
+    let (s, ds, x, o) = (c.s, c.ds, c.x, c.o);
+    let moment = |(i, at): (u32, i64)| Moment { name: ds.item_name(i).to_string(), artist: c.item_artist(i as usize), at: datetime(at) };
+
+    // Weeks run from Monday: the busiest one.
+    let mut week = (0u64, s.first_day);
+    let mut cur = (0u64, i32::MIN);
+    for (i, ms) in s.daily_ms.iter().enumerate() {
+        let d = s.first_day + i as i32;
+        let monday = d - weekday(d) as i32;
+        cur = if monday == cur.1 { (cur.0 + ms, monday) } else { (*ms, monday) };
+        if cur.0 > week.0 {
+            week = cur;
+        }
+    }
+    let best_month = s.months.iter().max_by_key(|m| (m.all.ms, std::cmp::Reverse(m.index)));
+    let best_year = s.years.iter().max_by_key(|y| (y.all.ms, std::cmp::Reverse(y.year)));
+    let plays_day = s.daily_plays.iter().enumerate().max_by_key(|(i, n)| (**n, std::cmp::Reverse(*i))).map(|(i, n)| (*n, s.first_day + i as i32)).unwrap_or((0, s.first_day));
+    let count = |(count, d): (u32, i32)| DayCount { day: day(d), count };
+
+    let keep_group = |g: usize| x.any_kind || ds.groups[g].kind == Kind::Track;
+    let mut artist_streaks: Vec<u32> = (0..x.group_run.len() as u32).filter(|g| x.group_run[*g as usize].days >= STREAK_DAYS && keep_group(*g as usize)).collect();
+    artist_streaks.sort_by_key(|g| (std::cmp::Reverse(x.group_run[*g as usize].days), *g));
+    let mut track_streaks: Vec<u32> = (0..x.item_run.len() as u32).filter(|i| x.item_run[*i as usize].days >= STREAK_DAYS).collect();
+    track_streaks.sort_by_key(|i| (std::cmp::Reverse(x.item_run[*i as usize].days), *i));
+
+    Records {
+        first: x.first.map(moment),
+        last: x.last.map(moment),
+        milestones: x.milestones.iter().map(|(n, d, i)| Milestone { n: *n, day: day(*d), name: ds.item_name(*i).to_string(), artist: c.group(ds.item_group(*i)) }).collect(),
+        longest_stream: x.longest_stream.map(|(i, ms, d)| StreamRecord { name: ds.item_name(i).to_string(), artist: c.item_artist(i as usize), ms, day: day(d) }),
+        biggest_week: Peak { when: day(week.1), ms: week.0 },
+        biggest_month: Peak { when: best_month.map(|m| month(m.index)).unwrap_or_default(), ms: best_month.map(|m| m.all.ms).unwrap_or(0) },
+        biggest_year: Peak { when: best_year.map(|y| y.year.to_string()).unwrap_or_default(), ms: best_year.map(|y| y.all.ms).unwrap_or(0) },
+        most_plays_day: count(plays_day),
+        most_artists_day: count(x.most_artists_day),
+        most_tracks_day: count(x.most_tracks_day),
+        artist_days: x.artist_days.iter().map(|(g, d, ms)| ArtistDay { name: c.group(*g), day: day(*d), ms: *ms }).collect(),
+        loops: x.loops.iter().map(|(i, plays, d)| LoopRow { name: ds.item_name(*i).to_string(), artist: c.item_artist(*i as usize), plays: *plays, day: day(*d) }).collect(),
+        artist_streaks: list(&artist_streaks, o.limit, |g| StreakRow { name: c.group(g), artist: String::new(), days: x.group_run[g as usize].days, from: day(x.group_run[g as usize].from) }),
+        track_streaks: list(&track_streaks, o.limit, |i| StreakRow { name: ds.item_name(i).to_string(), artist: c.item_artist(i as usize), days: x.item_run[i as usize].days, from: day(x.item_run[i as usize].from) }),
+    }
+}
+
 // ---- Skips and control --------------------------------------------------------------
 
 #[derive(Serialize)]
@@ -899,6 +1259,8 @@ pub struct Skips {
     pub back_button: u32,
     pub average_ms: u64,
     pub monthly_skip_rate: Vec<f64>,
+    pub hourly_skip_rate: Vec<f64>,
+    pub weekday_skip_rate: Vec<f64>,
     pub starts: Vec<Reason>,
     pub ends: Vec<Reason>,
     pub length_histogram: [u32; 10],
@@ -964,6 +1326,8 @@ fn skips(c: &Cx) -> Skips {
         back_button: ds.reasons.iter().position(|r| r == "backbtn").map(|i| s.reason_start[i]).unwrap_or(0),
         average_ms: t.ms / t.records.max(1) as u64,
         monthly_skip_rate: s.months.iter().map(|m| m.all.skip_rate()).collect(),
+        hourly_skip_rate: c.x.hour_ext.iter().map(|h| ratio(h[1], h[0])).collect(),
+        weekday_skip_rate: c.x.weekday_ext.iter().map(|d| ratio(d[1], d[0])).collect(),
         starts: reasons(ds, &s.reason_start),
         ends: reasons(ds, &s.reason_end),
         length_histogram: s.length_histogram,
@@ -1007,6 +1371,7 @@ pub struct Shuffle {
     pub off: SkipSplit,
     pub monthly_rate: Vec<f64>,
     pub yearly_rate: Vec<f64>,
+    pub hourly_rate: Vec<f64>,
     pub by_device: Vec<DeviceRate>,
 }
 
@@ -1021,6 +1386,7 @@ fn shuffle(c: &Cx) -> Shuffle {
         off: split(s.skip_shuffle_off),
         monthly_rate: s.months.iter().map(|m| m.all.shuffle_rate()).collect(),
         yearly_rate: s.years.iter().map(|y| y.all.shuffle_rate()).collect(),
+        hourly_rate: c.x.hour_ext.iter().map(|h| ratio(h[2], h[0])).collect(),
         by_device: active_families(s).iter().map(|f| DeviceRate { name: f.name(), rate: s.families[f.index()].shuffle_rate() }).collect(),
     }
 }
@@ -1038,6 +1404,8 @@ pub struct FamilyRow {
     pub first: Option<String>,
     pub last: Option<String>,
     pub yearly_ms: Vec<u64>,
+    /// Time on it in each hour of the day (24).
+    pub hourly_ms: Vec<u64>,
 }
 
 #[derive(Serialize)]
@@ -1077,6 +1445,7 @@ fn devices(c: &Cx) -> Devices {
                     first: date(a.first),
                     last: date(a.last),
                     yearly_ms: c.yearly(|y| y.family_ms[f.index()]),
+                    hourly_ms: c.x.hour_family_ms.iter().map(|h| h[f.index()]).collect(),
                 }
             })
             .collect(),
@@ -1209,13 +1578,68 @@ pub struct PlaylistTrack {
     pub artist: String,
     pub album: String,
     pub added: String,
+    pub ms: u64,
+    pub plays: u32,
+    /// The last day it was played (UTC), over the whole history.
+    pub last: Option<String>,
 }
 
 #[derive(Serialize)]
+pub struct NameCount {
+    pub name: String,
+    pub tracks: u32,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PlaylistDetail {
     pub index: usize,
     pub name: String,
+    pub never_played: usize,
+    /// The artists with the most tracks in it, at most ten.
+    pub artists: Vec<NameCount>,
+    /// Tracks added per year, oldest first. Empty when the export gives no dates.
+    pub added_years: Vec<NameCount>,
     pub tracks: List<PlaylistTrack>,
+}
+
+#[derive(Serialize)]
+pub struct SharedTrack {
+    pub name: String,
+    pub artist: String,
+    pub playlists: usize,
+    /// The first five of them.
+    pub names: Vec<String>,
+}
+
+#[derive(Serialize)]
+pub struct Overlap {
+    pub a: String,
+    pub b: String,
+    pub shared: u32,
+    /// Of the smaller playlist's tracks.
+    pub share: f64,
+}
+
+#[derive(Serialize)]
+pub struct Added {
+    pub months: Vec<String>,
+    pub tracks: Vec<u32>,
+}
+
+#[derive(Serialize)]
+pub struct PlaylistArtist {
+    pub name: String,
+    pub tracks: u32,
+    pub playlists: u32,
+}
+
+#[derive(Serialize)]
+pub struct UnsavedTrack {
+    pub name: String,
+    pub artist: String,
+    pub ms: u64,
+    pub plays: u32,
 }
 
 #[derive(Serialize)]
@@ -1244,6 +1668,38 @@ pub struct Library {
     pub playlists: List<PlaylistRow>,
     pub selected: Option<PlaylistDetail>,
     pub saved: List<SavedTrack>,
+    pub shared: List<SharedTrack>,
+    pub overlaps: Vec<Overlap>,
+    pub added: Added,
+    pub playlist_artists: List<PlaylistArtist>,
+    pub unsaved: List<UnsavedTrack>,
+}
+
+fn playlist_detail(c: &Cx, lib: &LibraryStats, index: usize) -> Option<PlaylistDetail> {
+    let (p, stats) = (c.ds.playlists.get(index)?, lib.playlist_track_stats.get(index)?);
+    let mut artists: std::collections::HashMap<&str, u32> = std::collections::HashMap::new();
+    let mut years: std::collections::BTreeMap<&str, u32> = std::collections::BTreeMap::new();
+    for t in &p.tracks {
+        if !t.artist.is_empty() {
+            *artists.entry(t.artist.as_str()).or_default() += 1;
+        }
+        if let Some(y) = t.added.get(..4).filter(|y| y.bytes().all(|b| b.is_ascii_digit())) {
+            *years.entry(y).or_default() += 1;
+        }
+    }
+    let mut artists: Vec<(&str, u32)> = artists.into_iter().collect();
+    artists.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+    Some(PlaylistDetail {
+        index,
+        name: p.name.clone(),
+        never_played: stats.iter().filter(|st| st.0 == 0).count(),
+        artists: artists.into_iter().take(10).map(|(name, tracks)| NameCount { name: name.to_string(), tracks }).collect(),
+        added_years: years.into_iter().map(|(y, tracks)| NameCount { name: y.to_string(), tracks }).collect(),
+        tracks: List {
+            total: p.tracks.len(),
+            rows: p.tracks.iter().zip(stats).take(c.o.limit).map(|(t, st)| PlaylistTrack { name: t.name.clone(), artist: t.artist.clone(), album: t.album.clone(), added: t.added.clone(), ms: st.0, plays: st.1, last: date(st.2) }).collect(),
+        },
+    })
 }
 
 fn library(c: &Cx, lib: &LibraryStats) -> Library {
@@ -1268,18 +1724,22 @@ fn library(c: &Cx, lib: &LibraryStats) -> Library {
             let (p, st) = (&ds.playlists[i], &lib.playlists[i]);
             PlaylistRow { index: i, name: p.name.clone(), tracks: st.tracks, played: st.played, artists: st.artists, ms: st.ms, plays: st.plays, last_modified: p.last_modified.clone() }
         }),
-        selected: o.playlist.and_then(|i| ds.playlists.get(i).map(|p| (i, p))).map(|(index, p)| PlaylistDetail {
-            index,
-            name: p.name.clone(),
-            tracks: List {
-                total: p.tracks.len(),
-                rows: p.tracks.iter().take(o.limit).map(|t| PlaylistTrack { name: t.name.clone(), artist: t.artist.clone(), album: t.album.clone(), added: t.added.clone() }).collect(),
-            },
-        }),
+        selected: o.playlist.and_then(|i| playlist_detail(c, lib, i)),
         saved: list(&saved, o.limit, |i| {
             let (t, st) = (&l.tracks[i], lib.saved_track_stats[i]);
             SavedTrack { name: t.name.clone(), artist: t.artist.clone(), album: t.album.clone(), ms: st.0, plays: st.1 }
         }),
+        shared: List {
+            total: lib.shared.len(),
+            rows: lib.shared.iter().take(o.limit).map(|(artist, name, lists)| SharedTrack { name: name.clone(), artist: artist.clone(), playlists: lists.len(), names: lists.iter().take(5).map(|i| ds.playlists[*i as usize].name.clone()).collect() }).collect(),
+        },
+        overlaps: lib.overlaps.iter().map(|(a, b, shared)| {
+            let smaller = lib.playlists[*a as usize].tracks.min(lib.playlists[*b as usize].tracks);
+            Overlap { a: ds.playlists[*a as usize].name.clone(), b: ds.playlists[*b as usize].name.clone(), shared: *shared, share: ratio(*shared, smaller).min(1.0) }
+        }).collect(),
+        added: Added { months: (0..lib.added_per_month.len() as i32).map(|i| month(lib.added_first_month + i)).collect(), tracks: lib.added_per_month.clone() },
+        playlist_artists: List { total: lib.playlist_artists.len(), rows: lib.playlist_artists.iter().take(o.limit).map(|(name, tracks, playlists)| PlaylistArtist { name: name.clone(), tracks: *tracks, playlists: *playlists }).collect() },
+        unsaved: List { total: lib.unsaved.len(), rows: lib.unsaved.iter().take(o.limit).map(|(i, ms, plays)| UnsavedTrack { name: ds.item_name(*i).to_string(), artist: c.item_artist(*i as usize), ms: *ms, plays: *plays }).collect() },
     }
 }
 

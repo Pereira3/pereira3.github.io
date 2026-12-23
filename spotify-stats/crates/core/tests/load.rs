@@ -23,8 +23,8 @@ fn load(files: &[(String, Vec<u8>)], name: &str) -> Result<spotify_stats_core::D
 }
 
 fn whole(ds: &spotify_stats_core::Dataset) -> Filter {
-    let tz = chrono_tz::UTC;
-    let (a, b) = stats::day_range(ds, tz);
+    let tz = stats::Tz::UTC;
+    let (a, b) = stats::day_range(ds, tz.clone());
     Filter { tz, from_day: a, to_day: b, content: Content::All, include_private: true }
 }
 
@@ -225,7 +225,7 @@ fn day_range_covers_every_start() {
     let files = vec![("Streaming_History_Audio_0.json".to_string(), format!("[{}]", recs.join(",")).into_bytes())];
     let ds = spotify_stats_core::load_bytes(&fx::zip_bytes(&files).unwrap(), &mut |_| {}).unwrap();
     assert_eq!(ds.plays.len(), 5);
-    assert_eq!(stats::day_range(&ds, chrono_tz::UTC), (stats::days_from_civil(2021, 2, 28), stats::days_from_civil(2021, 3, 10)));
+    assert_eq!(stats::day_range(&ds, stats::Tz::UTC), (stats::days_from_civil(2021, 2, 28), stats::days_from_civil(2021, 3, 10)));
     // So the whole period really holds every stream.
     assert_eq!(stats::compute(&ds, &whole(&ds)).total.records, 5);
 }
@@ -342,6 +342,16 @@ fn separate_files_are_held_to_the_limits() {
     let (r, asked) = load_files(&files, total);
     assert!(matches!(r, Err(LoadError::Archive(spotify_stats_core::archive::ArchiveError::TooLarge(_)))));
     assert!(asked.is_empty());
+
+    // A library file of nothing but empty entries is read without keeping them
+    // all: the lists stop growing at the parser's cap, and the file still counts.
+    let mut hollow = String::from("{\"tracks\":[");
+    hollow.push_str(&"{},".repeat(600_000));
+    hollow.push_str("{}],\"albums\":[{},{}]}");
+    let files = vec![("ok/Streaming_History_Audio_4.json".to_string(), good.clone()), ("ok/YourLibrary.json".to_string(), hollow.into_bytes())];
+    let ds = load_files(&files, Limits::default()).0.unwrap();
+    assert_eq!(ds.library.tracks.len(), 500_000);
+    assert!(ds.library.albums.is_empty());
 
     // A file announced as smaller than it is doesn't get past the limits that way:
     // its contents are refused.

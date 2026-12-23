@@ -70,7 +70,7 @@ type DashboardProps = {
 	onClose: () => void;
 };
 
-// An open export: what it covers, the period and content choices, the thirteen views
+// An open export: what it covers, the period and content choices, the sixteen views
 // and the one being shown. Only the shown view's figures are asked of the engine, and
 // while new ones are on their way the ones on screen stay.
 export function Dashboard({ summary, onClose }: DashboardProps) {

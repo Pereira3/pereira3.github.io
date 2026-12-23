@@ -1,4 +1,4 @@
-import { count, month, num, pct } from "@/projects/SpotifyStats/format";
+import { count, HOURS, month, num, pct } from "@/projects/SpotifyStats/format";
 import type { ViewProps } from "@/projects/SpotifyStats/views/props";
 import {
 	BarChart,
@@ -78,6 +78,21 @@ export function ShuffleView({ data, report }: ViewProps<"shuffle">) {
 					unit="percent"
 					labelTitle="Month"
 					valueTitle="On shuffle"
+				/>
+			</Section>
+
+			<Section
+				title="Shuffle by hour of the day"
+				note="The share of the streams that started in each hour that were on shuffle."
+			>
+				<BarChart
+					label="Share of streams on shuffle, per hour of the day"
+					labels={HOURS}
+					values={data.hourlyRate}
+					unit="percent"
+					labelTitle="Hour"
+					valueTitle="On shuffle"
+					height={200}
 				/>
 			</Section>
 

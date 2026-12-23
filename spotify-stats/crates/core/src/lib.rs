@@ -5,6 +5,7 @@
 
 pub mod archive;
 pub mod countries;
+pub mod extras;
 pub mod load;
 pub mod model;
 pub mod parse;

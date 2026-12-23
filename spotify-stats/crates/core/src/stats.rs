@@ -6,8 +6,8 @@
 
 use std::collections::HashMap;
 
-use chrono::{Offset, TimeZone};
-use chrono_tz::Tz;
+/// A time zone, by its IANA name: `Tz::get("Europe/Lisbon")`, or `Tz::UTC`.
+pub use jiff::tz::TimeZone as Tz;
 
 use crate::model::{flag, Dataset, Kind, Play, NONE, NONE16};
 use crate::platform::Family;
@@ -270,9 +270,7 @@ impl LocalClock {
         let bucket = ts.div_euclid(900);
         if bucket != self.bucket {
             self.bucket = bucket;
-            self.offset = chrono::DateTime::from_timestamp(ts, 0)
-                .map(|dt| self.tz.offset_from_utc_datetime(&dt.naive_utc()).fix().local_minus_utc() as i64)
-                .unwrap_or(0);
+            self.offset = jiff::Timestamp::from_second(ts).map(|t| self.tz.to_offset(t).seconds() as i64).unwrap_or(0);
         }
         ts + self.offset
     }
@@ -298,8 +296,21 @@ pub fn day_range(ds: &Dataset, tz: Tz) -> (i32, i32) {
     (c.day(lo), c.day(hi))
 }
 
+/// Whether a play is of the content the filter asks for. Its day is checked
+/// apart, since that needs the clock.
+pub fn keeps(p: &Play, f: &Filter) -> bool {
+    let content = match f.content {
+        Content::All => true,
+        Content::Music => p.kind == Kind::Track,
+        Content::Podcasts => p.kind == Kind::Episode,
+        Content::Audiobooks => p.kind == Kind::Audiobook,
+    };
+    content && (f.include_private || !p.has(flag::INCOGNITO))
+}
+
 fn bump(slot: &mut Option<(u32, u64)>, id: u32, ms: u64) {
-    if slot.is_none_or(|(_, best)| ms > best) {
+    // Ties go to the lower id, so the answer doesn't depend on a map's order.
+    if slot.is_none_or(|(best_id, best)| ms > best || (ms == best && id < best_id)) {
         *slot = Some((id, ms));
     }
 }
@@ -326,7 +337,7 @@ pub fn compute(ds: &Dataset, f: &Filter) -> Stats {
     };
     let trackdone = ds.reasons.iter().position(|r| r == "trackdone").map(|i| i as u8);
 
-    let mut clock = LocalClock::new(f.tz);
+    let mut clock = LocalClock::new(f.tz.clone());
     let mut day_ms: HashMap<i32, (u64, u32)> = HashMap::new();
     let mut year_map: HashMap<i32, YearStats> = HashMap::new();
     let mut month_map: HashMap<i32, MonthStats> = HashMap::new();
@@ -706,16 +717,59 @@ pub struct LibraryStats {
     pub saved_never_played: Vec<u32>,
     /// Per saved track: lifetime (ms, plays).
     pub saved_track_stats: Vec<(u64, u32)>,
+
+    /// Per playlist, per track in its order: lifetime (ms, plays, last day
+    /// played in UTC, or `i32::MIN` for never).
+    pub playlist_track_stats: Vec<Vec<(u64, u32, i32)>>,
+    /// Tracks that are in two playlists or more: (artist, name, the
+    /// playlists' indices), the most shared first.
+    pub shared: Vec<(String, String, Vec<u32>)>,
+    /// Pairs of playlists with tracks in common: (one, the other, how many),
+    /// the most first.
+    pub overlaps: Vec<(u32, u32, u32)>,
+    /// Tracks added to playlists per month: the first month's index
+    /// (year * 12 + month0) and one count per month from there, gaps included.
+    pub added_first_month: i32,
+    pub added_per_month: Vec<u32>,
+    /// Artists by how many different tracks of theirs are in playlists:
+    /// (name, tracks, playlists), the most first.
+    pub playlist_artists: Vec<(String, u32, u32)>,
+    /// Items (tracks) with 10 plays or more that are in no playlist and not
+    /// saved, most played first, each with its lifetime (ms, plays).
+    pub unsaved: Vec<(u32, u64, u32)>,
+}
+
+/// A track shared by more playlists than this is left out of the pair counts:
+/// it would add a pair for every two of them.
+const MAX_SHARED_FOR_PAIRS: usize = 40;
+/// Playlist overlaps are counted among this many playlists, the largest.
+const MAX_PAIRED_PLAYLISTS: usize = 500;
+const OVERLAPS_KEPT: usize = 50;
+const UNSAVED_MIN_PLAYS: u32 = 10;
+
+/// "2021-03-14" to its month index (year * 12 + month0), for a date as an
+/// export writes it. `None` for anything else.
+fn month_index(date: &str) -> Option<i32> {
+    let b = date.as_bytes();
+    if b.len() < 7 || b[4] != b'-' || !b[..4].iter().chain(&b[5..7]).all(u8::is_ascii_digit) {
+        return None;
+    }
+    let (y, m) = (date[..4].parse::<i32>().ok()?, date[5..7].parse::<i32>().ok()?);
+    ((2000..=2100).contains(&y) && (1..=12).contains(&m)).then(|| y * 12 + m - 1)
 }
 
 /// Matches saved and playlist tracks to the history by artist and track name.
 pub fn library_stats(ds: &Dataset) -> LibraryStats {
     let mut per_item: Vec<(u64, u32)> = vec![(0, 0); ds.items.len()];
+    let mut last_day: Vec<i32> = vec![i32::MIN; ds.items.len()];
     for p in &ds.plays {
         if p.item != NONE {
             let e = &mut per_item[p.item as usize];
             e.0 += p.ms as u64;
             e.1 += (p.ms >= PLAY_MS) as u32;
+            if p.ms > 0 {
+                last_day[p.item as usize] = last_day[p.item as usize].max(p.start().div_euclid(86_400) as i32);
+            }
         }
     }
     let mut index: HashMap<(String, String), usize> = HashMap::new();
@@ -724,24 +778,97 @@ pub fn library_stats(ds: &Dataset) -> LibraryStats {
             index.insert((ds.group_name(it.group).to_lowercase(), it.name.to_lowercase()), i);
         }
     }
-    let find = |artist: &str, name: &str| index.get(&(artist.to_lowercase(), name.to_lowercase())).map(|i| per_item[*i]);
+    let item_of = |artist: &str, name: &str| index.get(&(artist.to_lowercase(), name.to_lowercase())).copied();
+    let find = |artist: &str, name: &str| item_of(artist, name).map(|i| per_item[i]);
 
     let mut out = LibraryStats::default();
-    for pl in &ds.playlists {
+    // Items that are in a playlist or saved.
+    let mut kept = vec![false; ds.items.len()];
+    // Each different track of the playlists, by lowercased (artist, name): how
+    // it is written where it was first met, and the playlists it is in.
+    let mut where_in: HashMap<(String, String), (usize, usize, Vec<u32>)> = HashMap::new();
+    let mut added: HashMap<i32, u32> = HashMap::new();
+    for (pi, pl) in ds.playlists.iter().enumerate() {
         let mut st = PlaylistStats { tracks: pl.tracks.len() as u32, ..Default::default() };
         let mut artists = std::collections::HashSet::new();
-        for t in &pl.tracks {
+        let mut rows = Vec::with_capacity(pl.tracks.len());
+        for (ti, t) in pl.tracks.iter().enumerate() {
             artists.insert(t.artist.as_str());
-            if let Some((ms, plays)) = find(&t.artist, &t.name) {
+            let item = item_of(&t.artist, &t.name);
+            if let Some(i) = item {
+                let (ms, plays) = per_item[i];
+                kept[i] = true;
                 st.played += (ms > 0) as u32;
                 st.ms += ms;
-                st.plays += plays;
+                st.plays = st.plays.saturating_add(plays);
+            }
+            rows.push(item.map(|i| (per_item[i].0, per_item[i].1, last_day[i])).unwrap_or((0, 0, i32::MIN)));
+            let e = where_in.entry((t.artist.to_lowercase(), t.name.to_lowercase())).or_insert((pi, ti, Vec::new()));
+            // The same track twice in one playlist is one playlist.
+            if e.2.last() != Some(&(pi as u32)) {
+                e.2.push(pi as u32);
+            }
+            if let Some(m) = month_index(&t.added) {
+                *added.entry(m).or_default() += 1;
             }
         }
         st.artists = artists.len() as u32;
         out.playlists.push(st);
+        out.playlist_track_stats.push(rows);
     }
+
+    // Overlaps are looked for among the largest playlists only, which bounds
+    // the pairs there can be whatever the export holds.
+    let mut largest: Vec<usize> = (0..ds.playlists.len()).collect();
+    largest.sort_by_key(|i| (std::cmp::Reverse(ds.playlists[*i].tracks.len()), *i));
+    let mut paired = vec![false; ds.playlists.len()];
+    for i in largest.into_iter().take(MAX_PAIRED_PLAYLISTS) {
+        paired[i] = true;
+    }
+    let mut pairs: HashMap<(u32, u32), u32> = HashMap::new();
+    let mut by_artist: HashMap<String, (usize, usize, u32, std::collections::BTreeSet<u32>)> = HashMap::new();
+    for ((artist, _), (pi, ti, lists)) in &where_in {
+        let e = by_artist.entry(artist.clone()).or_insert((*pi, *ti, 0, Default::default()));
+        // The spelling shown is the one met first, whatever order the table gives.
+        if (*pi, *ti) < (e.0, e.1) {
+            (e.0, e.1) = (*pi, *ti);
+        }
+        e.2 += 1;
+        e.3.extend(lists.iter().copied());
+        let t = &ds.playlists[*pi].tracks[*ti];
+        // Entries without a title are not one track that playlists share.
+        if lists.len() < 2 || t.name.is_empty() {
+            continue;
+        }
+        out.shared.push((t.artist.clone(), t.name.clone(), lists.clone()));
+        let among: Vec<u32> = lists.iter().copied().filter(|l| paired[*l as usize]).collect();
+        if among.len() <= MAX_SHARED_FOR_PAIRS {
+            for (n, a) in among.iter().enumerate() {
+                for b in &among[n + 1..] {
+                    *pairs.entry((*a, *b)).or_default() += 1;
+                }
+            }
+        }
+    }
+    out.shared.sort_by(|a, b| b.2.len().cmp(&a.2.len()).then_with(|| (&a.0, &a.1).cmp(&(&b.0, &b.1))));
+    out.overlaps = pairs.into_iter().map(|((a, b), n)| (a, b, n)).collect();
+    out.overlaps.sort_by(|a, b| b.2.cmp(&a.2).then((a.0, a.1).cmp(&(b.0, b.1))));
+    out.overlaps.truncate(OVERLAPS_KEPT);
+    out.playlist_artists = by_artist.into_values().filter(|e| !ds.playlists[e.0].tracks[e.1].artist.is_empty()).map(|e| (ds.playlists[e.0].tracks[e.1].artist.clone(), e.2, e.3.len() as u32)).collect();
+    out.playlist_artists.sort_by(|a, b| b.1.cmp(&a.1).then(b.2.cmp(&a.2)).then_with(|| a.0.cmp(&b.0)));
+    if let (Some(lo), Some(hi)) = (added.keys().min().copied(), added.keys().max().copied()) {
+        out.added_first_month = lo;
+        out.added_per_month = (lo..=hi).map(|m| added.get(&m).copied().unwrap_or(0)).collect();
+    }
+
     out.saved_tracks = ds.library.tracks.len() as u32;
+    for t in &ds.library.tracks {
+        if let Some(i) = item_of(&t.artist, &t.name) {
+            kept[i] = true;
+        }
+    }
+    out.unsaved = (0..ds.items.len()).filter(|i| ds.items[*i].kind == Kind::Track && !kept[*i] && per_item[*i].1 >= UNSAVED_MIN_PLAYS).map(|i| (i as u32, per_item[i].0, per_item[i].1)).collect();
+    out.unsaved.sort_by(|a, b| b.2.cmp(&a.2).then(b.1.cmp(&a.1)).then(a.0.cmp(&b.0)));
     for (i, t) in ds.library.tracks.iter().enumerate() {
         let st = find(&t.artist, &t.name).unwrap_or((0, 0));
         out.saved_track_stats.push(st);
@@ -779,7 +906,7 @@ mod tests {
 
     #[test]
     fn local_clock_follows_daylight_saving() {
-        let mut c = LocalClock::new(chrono_tz::Europe::Lisbon);
+        let mut c = LocalClock::new(Tz::get("Europe/Lisbon").unwrap());
         // 2021-07-01 12:00 UTC is 13:00 in Lisbon; 2021-01-01 12:00 UTC is 12:00.
         assert_eq!(c.local(1_625_140_800) - 1_625_140_800, 3600);
         assert_eq!(c.local(1_609_502_400) - 1_609_502_400, 0);

@@ -2,6 +2,7 @@ import {
 	date,
 	dur,
 	hours,
+	HOURS,
 	num,
 	pct,
 	share,
@@ -44,11 +45,18 @@ export function DevicesView({
 		name: family.name,
 		ms: family.ms,
 		values: family.yearlyMs,
+		hourly: family.hourlyMs,
 	}));
 	if (rest.length > 0)
 		series.push({
 			name: "All the rest",
 			ms: rest.reduce((sum, family) => sum + family.ms, 0),
+			hourly: HOURS.map((_, index) =>
+				rest.reduce(
+					(sum, family) => sum + (family.hourlyMs[index] ?? 0),
+					0,
+				),
+			),
 			values: report.years.map((_, index) =>
 				rest.reduce(
 					(sum, family) => sum + (family.yearlyMs[index] ?? 0),
@@ -101,6 +109,23 @@ export function DevicesView({
 					}))}
 					unit="duration"
 					labelTitle="Year"
+					height={260}
+				/>
+			</Section>
+
+			<Section
+				title="Devices through the day"
+				note="Time listened in each hour of the day, by kind of device."
+			>
+				<BarChart
+					label="Listening per hour of the day by kind of device"
+					labels={HOURS}
+					series={series.map(({ name, hourly }) => ({
+						name,
+						values: hourly,
+					}))}
+					unit="duration"
+					labelTitle="Hour"
 					height={260}
 				/>
 			</Section>

@@ -62,13 +62,8 @@ unknown-registry = "deny"
 unknown-git = "deny"
 
 [advisories]
-# Both were marked "unmaintained" in 2026: no known flaw, but no more fixes either.
-# They turn times into the visitor's time zone. Moving to jiff is the way out; until
-# then these two notices are accepted, and any real vulnerability still fails the check.
-ignore = [
-    { id = "RUSTSEC-2026-0543", reason = "chrono: unmaintained, no known vulnerability; replace with jiff" },
-    { id = "RUSTSEC-2026-0555", reason = "chrono-tz: unmaintained, no known vulnerability; replace with jiff" },
-]
+# No exceptions: any advisory on a dependency fails the check.
+ignore = []
 
 [licenses]
 # Permissive licences only: each lets the code be used in a public site.

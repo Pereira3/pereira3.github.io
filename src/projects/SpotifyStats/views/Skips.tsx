@@ -1,10 +1,12 @@
 import {
 	count,
 	dur,
+	HOURS,
 	month,
 	num,
 	pct,
 	share,
+	WEEKDAYS,
 } from "@/projects/SpotifyStats/format";
 import type { Reason } from "@/projects/SpotifyStats/types";
 import { ListLimit } from "@/projects/SpotifyStats/views/ListLimit";
@@ -115,6 +117,34 @@ export function SkipsView({
 					valueTitle="Skipped"
 				/>
 			</Section>
+
+			<Columns>
+				<Section
+					title="Skip rate by hour of the day"
+					note="The share of the streams that started in each hour that were skipped."
+				>
+					<BarChart
+						label="Skip rate per hour of the day"
+						labels={HOURS}
+						values={data.hourlySkipRate}
+						unit="percent"
+						labelTitle="Hour"
+						valueTitle="Skipped"
+						height={200}
+					/>
+				</Section>
+				<Section title="Skip rate by day of the week">
+					<BarChart
+						label="Skip rate per day of the week"
+						labels={WEEKDAYS}
+						values={data.weekdaySkipRate}
+						unit="percent"
+						labelTitle="Day"
+						valueTitle="Skipped"
+						height={200}
+					/>
+				</Section>
+			</Columns>
 
 			<Columns>
 				<Section title="How streams start">

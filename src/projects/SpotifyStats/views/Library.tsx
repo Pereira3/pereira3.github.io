@@ -1,8 +1,18 @@
-import { count, date, dur, hours, num } from "@/projects/SpotifyStats/format";
+import {
+	count,
+	date,
+	dur,
+	hours,
+	month,
+	num,
+	pct,
+} from "@/projects/SpotifyStats/format";
 import { ListLimit } from "@/projects/SpotifyStats/views/ListLimit";
 import type { ViewProps } from "@/projects/SpotifyStats/views/props";
 import { useShowPicked } from "@/projects/SpotifyStats/views/useShowPicked";
 import {
+	BarChart,
+	Columns,
 	DataTable,
 	Note,
 	Section,
@@ -10,7 +20,8 @@ import {
 } from "@/projects/SpotifyStats/widgets";
 
 // Library & playlists: what was saved and how much of it was ever played, the
-// playlists (choose one to see its tracks), and the saved tracks by listening.
+// playlists (choose one to see its tracks and what you play of it), how the playlists
+// grew and overlap, the saved tracks by listening, and what you play without saving.
 export function LibraryView({
 	data,
 	query,
@@ -79,6 +90,9 @@ export function LibraryView({
 							data.playlists.total,
 							data.saved.total,
 							selected?.tracks.total ?? 0,
+							data.shared.total,
+							data.playlistArtists.total,
+							data.unsaved.total,
 						]}
 					/>
 				}
@@ -133,32 +147,228 @@ export function LibraryView({
 			</Section>
 
 			{selected ? (
-				<Section ref={detailRef} title={`Tracks in “${selected.name}”`}>
-					<DataTable
-						// Each playlist's list starts at its own first page.
-						key={selected.index}
-						label={`Tracks in the playlist ${selected.name}, in its order`}
-						rows={selected.tracks.rows}
-						total={selected.tracks.total}
-						rowKey={(row, index) => `${index} ${row.name}`}
-						rank
-						columns={[
-							{
-								header: "Track",
-								cell: (row) => row.name,
-								sub: (row) => row.artist,
-							},
-							{ header: "Album", cell: (row) => row.album },
-							{ header: "Added", cell: (row) => date(row.added) },
-						]}
-						empty="This playlist has no tracks."
-					/>
-				</Section>
+				<>
+					<Section
+						ref={detailRef}
+						title={`Tracks in “${selected.name}”`}
+						note={
+							selected.tracks.total > 0
+								? `${count(selected.neverPlayed, "track")} of ${num(selected.tracks.total)} never played. Plays and time are over your whole history.`
+								: undefined
+						}
+					>
+						<DataTable
+							// Each playlist's list starts at its own first page.
+							key={selected.index}
+							label={`Tracks in the playlist ${selected.name}, in its order`}
+							rows={selected.tracks.rows}
+							total={selected.tracks.total}
+							rowKey={(row, index) => `${index} ${row.name}`}
+							rank
+							bar={(row) => row.ms}
+							columns={[
+								{
+									header: "Track",
+									cell: (row) => row.name,
+									sub: (row) => row.artist,
+								},
+								{ header: "Album", cell: (row) => row.album },
+								{
+									header: "Added",
+									cell: (row) => date(row.added),
+								},
+								{
+									header: "Plays",
+									cell: (row) => num(row.plays),
+									align: "end",
+								},
+								{
+									header: "Time listened",
+									cell: (row) =>
+										row.ms > 0 ? dur(row.ms) : "never",
+									align: "end",
+								},
+								{
+									header: "Last played",
+									cell: (row) => date(row.last),
+								},
+							]}
+							empty="This playlist has no tracks."
+						/>
+					</Section>
+					{selected.tracks.total > 0 && (
+						<Columns>
+							<Section title={`Artists in “${selected.name}”`}>
+								<DataTable
+									key={selected.index}
+									label={`The artists with the most tracks in the playlist ${selected.name}`}
+									rows={selected.artists}
+									rowKey={(row) => row.name}
+									rank
+									bar={(row) => row.tracks}
+									pageSize={0}
+									columns={[
+										{
+											header: "Artist",
+											cell: (row) => row.name,
+										},
+										{
+											header: "Tracks",
+											cell: (row) => num(row.tracks),
+											align: "end",
+										},
+									]}
+									empty="Its tracks name no artist."
+								/>
+							</Section>
+							<Section title="When its tracks were added">
+								{selected.addedYears.length > 0 ? (
+									<BarChart
+										label={`Tracks added to the playlist ${selected.name}, per year`}
+										labels={selected.addedYears.map(
+											(year) => year.name,
+										)}
+										values={selected.addedYears.map(
+											(year) => year.tracks,
+										)}
+										unit="count"
+										labelTitle="Year"
+										valueTitle="Tracks added"
+										height={200}
+									/>
+								) : (
+									<Note>
+										The export doesn&apos;t say when they
+										were added.
+									</Note>
+								)}
+							</Section>
+						</Columns>
+					)}
+				</>
 			) : (
 				query.playlist !== undefined &&
 				!loading && (
 					<Note>That playlist isn&apos;t in this export.</Note>
 				)
+			)}
+
+			{data.added.months.length > 0 && (
+				<Section
+					title="Tracks added to playlists, per month"
+					note="Every playlist together, by the date each track was added."
+				>
+					<BarChart
+						label="Tracks added to playlists per month"
+						labels={data.added.months.map(month)}
+						values={data.added.tracks}
+						unit="count"
+						labelTitle="Month"
+						valueTitle="Tracks added"
+					/>
+				</Section>
+			)}
+
+			{data.playlistCount > 1 && (
+				<Columns>
+					<Section
+						title="Tracks in several playlists"
+						note="The same track (by artist and title) in two playlists or more."
+					>
+						<DataTable
+							label="Tracks that are in more than one playlist"
+							rows={data.shared.rows}
+							total={data.shared.total}
+							rowKey={(row, index) => `${index} ${row.name}`}
+							rank
+							bar={(row) => row.playlists}
+							pageSize={10}
+							columns={[
+								{
+									header: "Track",
+									cell: (row) => row.name,
+									sub: (row) => row.artist,
+								},
+								{
+									header: "Playlists",
+									cell: (row) => num(row.playlists),
+									align: "end",
+								},
+								{
+									header: "In",
+									cell: (row) =>
+										row.names.join(", ") +
+										(row.playlists > row.names.length
+											? "…"
+											: ""),
+								},
+							]}
+							empty="No track is in two of your playlists."
+						/>
+					</Section>
+					<Section
+						title="Playlists that overlap"
+						note="Pairs with the most tracks in common, among your 500 largest playlists. The share is of the smaller playlist."
+					>
+						<DataTable
+							label="Pairs of playlists by the tracks they share"
+							rows={data.overlaps}
+							rowKey={(row, index) => `${index} ${row.a}`}
+							rank
+							bar={(row) => row.shared}
+							pageSize={10}
+							columns={[
+								{
+									header: "Playlists",
+									cell: (row) => row.a,
+									sub: (row) => row.b,
+								},
+								{
+									header: "Shared",
+									cell: (row) => count(row.shared, "track"),
+									align: "end",
+								},
+								{
+									header: "Share",
+									cell: (row) => pct(row.share),
+									align: "end",
+								},
+							]}
+							empty="No two playlists share a track."
+						/>
+					</Section>
+				</Columns>
+			)}
+
+			{data.playlistCount > 0 && (
+				<Section
+					title="Artists in your playlists"
+					note="By how many different tracks of theirs are in your playlists."
+				>
+					<DataTable
+						label="Artists by the number of their tracks in playlists"
+						rows={data.playlistArtists.rows}
+						total={data.playlistArtists.total}
+						rowKey={(row) => row.name}
+						rank
+						bar={(row) => row.tracks}
+						pageSize={10}
+						columns={[
+							{ header: "Artist", cell: (row) => row.name },
+							{
+								header: "Tracks",
+								cell: (row) => num(row.tracks),
+								align: "end",
+							},
+							{
+								header: "Playlists",
+								cell: (row) => num(row.playlists),
+								align: "end",
+							},
+						]}
+						empty="The playlists' tracks name no artist."
+					/>
+				</Section>
 			)}
 
 			<Section
@@ -191,6 +401,39 @@ export function LibraryView({
 						},
 					]}
 					empty="This export has no saved tracks."
+				/>
+			</Section>
+
+			<Section
+				title="Played a lot, never kept"
+				note="Tracks with 10 plays or more that are in none of your playlists and not among your saved tracks."
+			>
+				<DataTable
+					label="Most played tracks that are in no playlist and not saved"
+					rows={data.unsaved.rows}
+					total={data.unsaved.total}
+					rowKey={(row, index) => `${index} ${row.name}`}
+					rank
+					bar={(row) => row.plays}
+					pageSize={10}
+					columns={[
+						{
+							header: "Track",
+							cell: (row) => row.name,
+							sub: (row) => row.artist,
+						},
+						{
+							header: "Plays",
+							cell: (row) => num(row.plays),
+							align: "end",
+						},
+						{
+							header: "Time listened",
+							cell: (row) => dur(row.ms),
+							align: "end",
+						},
+					]}
+					empty="Every track you play that much is in a playlist or saved."
 				/>
 			</Section>
 		</>

@@ -4,10 +4,10 @@
 //! Plain Rust with no browser types, so the tests run natively on fake
 //! exports. Errors are sentences for the visitor and never quote a file.
 
-use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 use spotify_stats_core::archive::ArchiveError;
-use spotify_stats_core::stats::{self, civil_from_days, days_from_civil, Content, Filter, LibraryStats, Stats};
+use spotify_stats_core::extras::{self, Extras};
+use spotify_stats_core::stats::{self, civil_from_days, days_from_civil, Content, Filter, LibraryStats, Stats, Tz};
 use spotify_stats_core::{Dataset, Kind, LoadError};
 
 use crate::report::{self, FilterUsed, Options, Range, Report, ViewId, DEFAULT_LIMIT, MAX_LIMIT};
@@ -97,7 +97,7 @@ pub struct Engine {
     lib: LibraryStats,
     /// The last filter's stats: a search or a click on an artist asks for a
     /// new report with the same filter, and must not pay for the pass again.
-    cache: Option<(Filter, Stats)>,
+    cache: Option<(Filter, Stats, Extras)>,
 }
 
 /// How the export was given: the sentences name what the visitor picked.
@@ -214,9 +214,12 @@ impl Engine {
         let input: FilterInput = serde_json::from_str(filter_json).map_err(|_| "The filter could not be understood.".to_string())?;
 
         let asked = input.time_zone.as_deref().unwrap_or("UTC");
-        let parsed = asked.parse::<Tz>().ok();
-        let tz = parsed.unwrap_or(chrono_tz::UTC);
-        let (lo, hi) = stats::day_range(&self.ds, tz);
+        // Only names from the time zone database: not "+02:00", nor the rules
+        // some systems write in the TZ variable.
+        let parsed = Tz::get(asked).ok().filter(|tz| tz.iana_name().is_some());
+        let known = parsed.is_some();
+        let tz = parsed.unwrap_or(Tz::UTC);
+        let (lo, hi) = stats::day_range(&self.ds, tz.clone());
 
         let period = input.period.unwrap_or(Period::All);
         let bad_date = || "Dates must be written like 2024-01-31.".to_string();
@@ -240,7 +243,7 @@ impl Engine {
             ContentInput::Podcasts => Content::Podcasts,
             ContentInput::Audiobooks => Content::Audiobooks,
         };
-        let filter = Filter { tz, from_day, to_day, content, include_private: input.include_private.unwrap_or(true) };
+        let filter = Filter { tz: tz.clone(), from_day, to_day, content, include_private: input.include_private.unwrap_or(true) };
 
         let options = Options {
             limit: input.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT),
@@ -251,8 +254,8 @@ impl Engine {
             views: input.views,
         };
         let used = FilterUsed {
-            time_zone: tz.name().to_string(),
-            time_zone_known: parsed.is_some(),
+            time_zone: tz.iana_name().unwrap_or("UTC").to_string(),
+            time_zone_known: known,
             period: match period {
                 Period::All => "all",
                 Period::Last30 => "last30",
@@ -273,12 +276,13 @@ impl Engine {
             years: (civil_from_days(lo).0..=civil_from_days(hi).0).collect(),
         };
 
-        if self.cache.as_ref().is_none_or(|(f, _)| *f != filter) {
+        if self.cache.as_ref().is_none_or(|(f, _, _)| *f != filter) {
             let stats = stats::compute(&self.ds, &filter);
-            self.cache = Some((filter, stats));
+            let more = extras::compute(&self.ds, &filter, &stats);
+            self.cache = Some((filter, stats, more));
         }
-        let (_, stats) = self.cache.as_ref().expect("the stats were just stored");
-        Ok(report::build(&self.ds, &self.lib, stats, used, range, &options))
+        let (_, stats, more) = self.cache.as_ref().expect("the stats were just stored");
+        Ok(report::build(&self.ds, &self.lib, stats, more, used, range, &options))
     }
 }
 
@@ -326,9 +330,10 @@ mod tests {
         assert!(s["counts"]["streams"].as_u64().unwrap() > 2000);
         assert_eq!(s["counts"]["playlists"], 1);
         let views = s["views"].as_array().unwrap();
-        assert_eq!(views.len(), 13);
+        assert_eq!(views.len(), 16);
         assert!(views.iter().all(|v| v["available"] == true));
-        assert_eq!(views[10]["id"], "offlinePrivate");
+        assert_eq!(views[13]["id"], "offlinePrivate");
+        assert_eq!(views[6]["name"], "Month by month");
         assert_eq!(views[4]["name"], "Tracks & albums");
 
         let e = engine(false, true);
@@ -426,6 +431,123 @@ mod tests {
         let data = &r["data"];
         assert_eq!(data["kind"], "both");
         assert!(data["files"].as_array().unwrap().iter().any(|f| f["status"] == "ignored" && f["name"].as_str().unwrap().ends_with("SearchQueries.json")));
+    }
+
+    #[test]
+    fn the_added_views_add_up() {
+        let mut e = engine(true, true);
+        let r = report(&mut e, r#"{"timeZone":"Europe/Lisbon","playlist":0}"#);
+        let total = r["overview"]["totalMs"].as_u64().unwrap();
+        let months = r["months"].as_array().unwrap().len();
+        let years = r["years"].as_array().unwrap().len();
+
+        // Month by month: the months with listening, newest first, and their time.
+        let t = &r["timeline"];
+        let rows = t["months"].as_array().unwrap();
+        assert!(rows.len() <= months && !rows.is_empty());
+        assert_eq!(rows.iter().map(|m| m["ms"].as_u64().unwrap()).sum::<u64>(), total);
+        assert!(rows.windows(2).all(|w| w[0]["month"].as_str() > w[1]["month"].as_str()));
+        assert!(rows[0]["topArtist"]["name"].as_str().unwrap().starts_with("Artist "));
+        assert!(rows[0]["topTrack"]["ms"].as_u64().unwrap() <= rows[0]["topArtist"]["ms"].as_u64().unwrap());
+        assert!(rows.iter().all(|m| m["artists"].as_u64() <= m["tracks"].as_u64()));
+        let tops = t["years"].as_array().unwrap();
+        assert_eq!(tops.len(), years);
+        // The year's first artist is the one the overview names for it.
+        assert_eq!(tops[0]["artists"][0]["name"], r["overview"]["years"][0]["topArtist"]);
+        assert_eq!(tops[0]["artists"].as_array().unwrap().len(), 5);
+        let a = tops[0]["tracks"].as_array().unwrap();
+        assert!(a.windows(2).all(|w| w[0]["ms"].as_u64() >= w[1]["ms"].as_u64()));
+        assert!(t["artistReigns"].as_array().unwrap().iter().map(|x| x["months"].as_u64().unwrap()).sum::<u64>() <= rows.len() as u64);
+
+        // Discovery: shares are shares, and every artist was found in some year.
+        let d = &r["discovery"];
+        assert_eq!(d["monthlyNewShare"].as_array().unwrap().len(), months);
+        assert_eq!(d["monthlyArtists"].as_array().unwrap().len(), months);
+        assert_eq!(d["yearlyTop10Share"].as_array().unwrap().len(), years);
+        for rate in d["monthlyNewShare"].as_array().unwrap().iter().chain(d["yearlyTop10Share"].as_array().unwrap()) {
+            assert!((0.0..=1.0).contains(&rate.as_f64().unwrap()));
+        }
+        assert!(d["newShare"].as_f64().unwrap() > 0.0 && d["newShare"].as_f64().unwrap() <= 1.0);
+        assert_eq!(d["finds"].as_array().unwrap().iter().map(|y| y["count"].as_u64().unwrap()).sum::<u64>(), r["artists"]["count"].as_u64().unwrap());
+        let loyal = d["loyal"]["rows"].as_array().unwrap();
+        assert!(loyal.windows(2).all(|w| w[0]["months"].as_u64() >= w[1]["months"].as_u64()));
+        assert!(loyal[0]["months"].as_u64().unwrap() as usize <= months && loyal[0]["days"].as_u64() >= loyal[0]["months"].as_u64());
+
+        // Records.
+        let k = &r["records"];
+        assert_eq!(k["first"]["at"].as_str().unwrap().len(), 16);
+        assert!(k["first"]["at"].as_str() < k["last"]["at"].as_str());
+        let m = k["milestones"].as_array().unwrap();
+        assert_eq!(m[0]["n"], 1);
+        assert_eq!(m[3]["n"], 1000);
+        assert!(m.windows(2).all(|w| w[0]["day"].as_str() <= w[1]["day"].as_str()));
+        assert!(m.last().unwrap()["n"].as_u64() <= r["overview"]["plays"].as_u64());
+        assert_eq!(k["mostPlaysDay"]["count"].as_u64().unwrap(), r["time"]["daily"]["plays"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap()).max().unwrap());
+        assert!(k["mostArtistsDay"]["count"].as_u64() <= k["mostTracksDay"]["count"].as_u64());
+        assert!(k["biggestWeek"]["ms"].as_u64() >= r["time"]["biggestDay"]["ms"].as_u64());
+        assert_eq!(k["biggestWeek"]["ms"].as_u64().unwrap(), r["time"]["weekly"]["ms"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap()).max().unwrap());
+        assert!(k["biggestMonth"]["ms"].as_u64() >= k["biggestWeek"]["ms"].as_u64() && k["biggestYear"]["ms"].as_u64() >= k["biggestMonth"]["ms"].as_u64());
+        let days = k["artistDays"].as_array().unwrap();
+        assert!(!days.is_empty() && days.len() <= 50);
+        assert!(days[0]["ms"].as_u64() <= r["time"]["biggestDay"]["ms"].as_u64());
+        assert!(k["longestStream"]["ms"].as_u64().unwrap() > 0);
+        for list in ["artistStreaks", "trackStreaks"] {
+            let rows = k[list]["rows"].as_array().unwrap();
+            assert!(rows.iter().all(|s| s["days"].as_u64().unwrap() >= 3));
+            assert!(rows.windows(2).all(|w| w[0]["days"].as_u64() >= w[1]["days"].as_u64()));
+        }
+        assert!(k["loops"].as_array().unwrap().iter().all(|l| l["plays"].as_u64().unwrap() >= 3));
+
+        // Skips and shuffle by hour: rates, one per hour.
+        assert_eq!(r["skips"]["hourlySkipRate"].as_array().unwrap().len(), 24);
+        assert_eq!(r["skips"]["weekdaySkipRate"].as_array().unwrap().len(), 7);
+        assert_eq!(r["shuffle"]["hourlyRate"].as_array().unwrap().len(), 24);
+        assert!(r["skips"]["hourlySkipRate"].as_array().unwrap().iter().any(|v| v.as_f64().unwrap() > 0.0));
+
+        // The library: the picked playlist's tracks carry their plays.
+        let l = &r["library"];
+        let sel = &l["selected"];
+        let tracks = sel["tracks"]["rows"].as_array().unwrap();
+        assert_eq!(tracks.len(), 6);
+        assert_eq!(tracks.iter().map(|t| t["plays"].as_u64().unwrap()).sum::<u64>(), l["playlists"]["rows"][0]["plays"].as_u64().unwrap());
+        assert_eq!(sel["neverPlayed"].as_u64().unwrap(), 6 - l["playlists"]["rows"][0]["played"].as_u64().unwrap());
+        assert_eq!(sel["artists"][0]["name"], "Artist 03");
+        assert_eq!(sel["artists"][0]["tracks"], 6);
+        assert_eq!(sel["addedYears"][0]["name"], "2021");
+        assert_eq!(l["added"]["months"][0], "2021-01");
+        assert_eq!(l["added"]["tracks"][0], 6);
+        assert_eq!(l["playlistArtists"]["rows"][0]["playlists"], 1);
+        assert_eq!(l["shared"]["total"], 0);
+        // Tracks of the playlist's artist that are in it are not "unsaved".
+        assert!(!l["unsaved"]["rows"].as_array().unwrap().is_empty());
+        assert!(l["unsaved"]["rows"].as_array().unwrap().iter().all(|t| t["plays"].as_u64().unwrap() >= 10 && t["name"] != "Song 3-1"));
+
+        // Devices: each kind's hours of the day add up to its time.
+        let families = r["devices"]["families"].as_array().unwrap();
+        assert!(!families.is_empty());
+        for f in families {
+            let hourly = f["hourlyMs"].as_array().unwrap();
+            assert_eq!(hourly.len(), 24);
+            assert_eq!(hourly.iter().map(|h| h.as_u64().unwrap()).sum::<u64>(), f["ms"].as_u64().unwrap());
+        }
+    }
+
+    #[test]
+    fn the_added_views_follow_the_filter() {
+        let mut e = engine(true, true);
+        let r = report(&mut e, r#"{"content":"podcasts"}"#);
+        // With podcasts asked for, shows take the artists' place in the rankings.
+        assert!(r["timeline"]["months"][0]["topArtist"]["name"].as_str().unwrap().starts_with("Show "));
+        let r = report(&mut e, r#"{"period":"year","year":2021,"views":["records","discovery"]}"#);
+        assert!(r["timeline"].is_null());
+        assert!(r["records"]["first"]["at"].as_str().unwrap().starts_with("2021-"));
+        assert_eq!(r["discovery"]["finds"].as_array().unwrap().len(), 1);
+        // An account-only export has no skips, and still fills the three views.
+        let mut e = engine(false, true);
+        let r = report(&mut e, "{}");
+        for view in ["timeline", "discovery", "records"] {
+            assert!(r[view].is_object(), "{view} is missing");
+        }
     }
 
     #[test]

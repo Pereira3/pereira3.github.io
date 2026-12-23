@@ -373,7 +373,7 @@ fn describe(e: &serde_json::Error) -> String {
 #[serde(default)]
 struct PlFile<'a> {
     #[serde(borrow)]
-    playlists: Vec<Pl<'a>>,
+    playlists: Capped<Pl<'a>>,
 }
 
 #[derive(Deserialize, Default)]
@@ -384,7 +384,7 @@ struct Pl<'a> {
     #[serde(borrow, rename = "lastModifiedDate")]
     last_modified: Val<'a>,
     #[serde(borrow)]
-    items: Vec<PlItem<'a>>,
+    items: Capped<PlItem<'a>>,
 }
 
 #[derive(Deserialize, Default)]
@@ -409,21 +409,71 @@ struct PlTrack<'a> {
 
 const MAX_PLAYLISTS: usize = 20_000;
 const MAX_LIB_ITEMS: usize = 2_000_000;
+/// The most list elements kept in memory while one playlist or library file
+/// is read, all its lists together. An element is a few bytes of text and
+/// about a hundred in memory, so a file of empty ones would otherwise take
+/// many times its size. No real export comes near it.
+const MAX_PARSED: usize = 500_000;
+
+thread_local! {
+    /// How many more elements the file being read may keep: see [`Capped`].
+    static ROOM: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// A list that keeps its elements while there is room (see [`MAX_PARSED`])
+/// and reads past the rest without storing them.
+struct Capped<T>(Vec<T>);
+
+impl<T> Default for Capped<T> {
+    fn default() -> Self {
+        Capped(Vec::new())
+    }
+}
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Capped<T> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V<T>(std::marker::PhantomData<T>);
+        impl<'de, T: Deserialize<'de>> Visitor<'de> for V<T> {
+            type Value = Capped<T>;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a list")
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, mut a: A) -> Result<Self::Value, A::Error> {
+                let mut kept = Vec::new();
+                while ROOM.get() > 0 {
+                    match a.next_element::<T>()? {
+                        Some(v) => {
+                            // One room for the whole file: an element's own
+                            // lists have taken theirs from it already.
+                            kept.push(v);
+                            ROOM.set(ROOM.get().saturating_sub(1));
+                        }
+                        None => return Ok(Capped(kept)),
+                    }
+                }
+                while a.next_element::<IgnoredAny>()?.is_some() {}
+                Ok(Capped(kept))
+            }
+        }
+        d.deserialize_seq(V(std::marker::PhantomData))
+    }
+}
 
 fn s(v: &Val) -> String {
     crate::model::clean(v.str().unwrap_or(""))
 }
 
 pub fn parse_playlists(bytes: &[u8], b: &mut Builder) -> Result<u32, String> {
+    ROOM.set(MAX_PARSED);
     let f: PlFile = serde_json::from_slice(strip_bom(bytes)).map_err(|e| format!("not the expected format: {}", describe(&e)))?;
     let mut n = 0;
     let mut stored: usize = b.ds.playlists.iter().map(|p| p.tracks.len()).sum();
-    for p in f.playlists {
+    for p in f.playlists.0 {
         if b.ds.playlists.len() >= MAX_PLAYLISTS {
             break;
         }
         let mut out = Playlist { name: s(&p.name), last_modified: s(&p.last_modified), ..Default::default() };
-        for it in p.items {
+        for it in p.items.0 {
             match it.track {
                 Some(t) if stored < MAX_LIB_ITEMS => {
                     stored += 1;
@@ -442,13 +492,13 @@ pub fn parse_playlists(bytes: &[u8], b: &mut Builder) -> Result<u32, String> {
 #[serde(default)]
 struct LibFile<'a> {
     #[serde(borrow)]
-    tracks: Vec<LibRow<'a>>,
+    tracks: Capped<LibRow<'a>>,
     #[serde(borrow)]
-    albums: Vec<LibRow<'a>>,
+    albums: Capped<LibRow<'a>>,
     #[serde(borrow)]
-    artists: Vec<LibRow<'a>>,
+    artists: Capped<LibRow<'a>>,
     #[serde(borrow)]
-    shows: Vec<LibRow<'a>>,
+    shows: Capped<LibRow<'a>>,
     #[serde(rename = "bannedTracks")]
     banned_tracks: Vec<IgnoredAny>,
     #[serde(rename = "bannedArtists")]
@@ -469,13 +519,14 @@ struct LibRow<'a> {
 }
 
 pub fn parse_library(bytes: &[u8], b: &mut Builder) -> Result<u32, String> {
+    ROOM.set(MAX_PARSED);
     let f: LibFile = serde_json::from_slice(strip_bom(bytes)).map_err(|e| format!("not the expected format: {}", describe(&e)))?;
     let lib = &mut b.ds.library;
     lib.present = true;
-    lib.tracks = f.tracks.iter().take(MAX_LIB_ITEMS).map(|r| LibTrack { artist: s(&r.artist), name: s(&r.track), album: s(&r.album), added: String::new() }).collect();
-    lib.albums = f.albums.iter().take(MAX_LIB_ITEMS).map(|r| (s(&r.artist), s(&r.album))).collect();
-    lib.artists = f.artists.iter().take(MAX_LIB_ITEMS).map(|r| s(&r.name)).collect();
-    lib.shows = f.shows.iter().take(MAX_LIB_ITEMS).map(|r| s(&r.name)).collect();
+    lib.tracks = f.tracks.0.iter().take(MAX_LIB_ITEMS).map(|r| LibTrack { artist: s(&r.artist), name: s(&r.track), album: s(&r.album), added: String::new() }).collect();
+    lib.albums = f.albums.0.iter().take(MAX_LIB_ITEMS).map(|r| (s(&r.artist), s(&r.album))).collect();
+    lib.artists = f.artists.0.iter().take(MAX_LIB_ITEMS).map(|r| s(&r.name)).collect();
+    lib.shows = f.shows.0.iter().take(MAX_LIB_ITEMS).map(|r| s(&r.name)).collect();
     lib.banned_tracks = f.banned_tracks.len() as u32;
     lib.banned_artists = f.banned_artists.len() as u32;
     Ok((lib.tracks.len() + lib.albums.len() + lib.artists.len() + lib.shows.len()) as u32)
