@@ -1,4 +1,4 @@
-// What every view component is given. All sixteen follow this one convention:
+// What every view component is given. All seventeen follow this one convention:
 //
 //   export function ArtistsView({ data, report, summary, query, setQuery, loading }:
 //       ViewProps<"artists">) { … }

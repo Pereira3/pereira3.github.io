@@ -62,6 +62,7 @@ enum Source<'a> {
 struct Taker {
     b: Builder,
     bad: u32,
+    over: u32,
     ext: u32,
     acc: u32,
 }
@@ -84,6 +85,7 @@ impl Taker {
                     }
                 };
                 self.bad += c.bad;
+                self.over += c.over;
                 for p in &b.ds.plays[before..] {
                     if p.has(flag::EXTENDED) {
                         self.ext += 1
@@ -105,6 +107,7 @@ impl Taker {
         let (bad, ext, acc) = (self.bad, self.ext, self.acc);
         let mut ds = self.b.ds;
         report.bad_records = bad;
+        report.over_limit = self.over;
         report.extended_records = ext;
         report.account_records = acc;
         ds.has_extended = ext > 0;
@@ -125,7 +128,8 @@ impl Taker {
             report.account_overlap_dropped = (before - ds.plays.len()) as u32;
         }
 
-        ds.plays.sort_by_key(|p| (p.ts, p.item, p.ms));
+        // By everything the comparison below looks at, so that equal records are neighbours.
+        ds.plays.sort_by_key(|p| (p.ts, p.item, p.ms, p.kind as u8, p.flags));
         let before = ds.plays.len();
         ds.plays.dedup_by(|a, b| a.ts == b.ts && a.item == b.item && a.ms == b.ms && a.kind == b.kind && a.flags == b.flags);
         report.duplicates_removed = (before - ds.plays.len()) as u32;

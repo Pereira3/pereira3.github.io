@@ -352,6 +352,10 @@ fn separate_files_are_held_to_the_limits() {
     let ds = load_files(&files, Limits::default()).0.unwrap();
     assert_eq!(ds.library.tracks.len(), 500_000);
     assert!(ds.library.albums.is_empty());
+    // ...and the file's line in the report says it was read in part; the other's doesn't.
+    let said = |name: &str| ds.report.files.iter().find(|f| f.name.ends_with(name)).map(|f| format!("{:?}", f.status)).unwrap();
+    assert!(said("YourLibrary.json").contains("read in part"));
+    assert!(!said("Streaming_History_Audio_4.json").contains("read in part"));
 
     // A file announced as smaller than it is doesn't get past the limits that way:
     // its contents are refused.
@@ -365,4 +369,100 @@ fn separate_files_are_held_to_the_limits() {
     assert!(set.list("ok/Streaming_History_Audio_4.json", 10).unwrap());
     set.add("ok/Streaming_History_Audio_4.json", good).unwrap();
     assert!(matches!(set.finish(), Err(LoadError::NoHistory(_))));
+}
+
+#[test]
+fn streams_that_overlap_at_midnight_keep_their_day() {
+    // Plays are kept in the order they ended, and a day is the one a stream
+    // began on: a long stream begun before midnight can come after a short
+    // one begun after it. Fake records.
+    let rec = |ts: &str, ms: u32, artist: &str, track: &str| format!(r#"{{"ts":"{ts}","ms_played":{ms},"master_metadata_track_name":"{track}","master_metadata_album_artist_name":"{artist}","master_metadata_album_album_name":"Album","spotify_track_uri":"spotify:track:{track}","reason_start":"trackdone","reason_end":"trackdone","shuffle":false,"skipped":false,"offline":false,"incognito_mode":false}}"#);
+    let json = format!(
+        "[{}]",
+        [
+            rec("2021-03-01T12:00:00Z", 60_000, "Other", "B"),
+            rec("2021-03-01T13:00:00Z", 60_000, "Artist", "A"),
+            // Began on the 2nd at 23:58:30, ended on the 3rd at 00:02:00...
+            rec("2021-03-03T00:02:00Z", 210_000, "Artist", "A"),
+            // ...like this one, which began on the 3rd at 00:01:15.
+            rec("2021-03-03T00:02:00Z", 45_000, "Other", "B"),
+            rec("2021-03-04T13:00:00Z", 60_000, "Artist", "A"),
+        ]
+        .join(",")
+    );
+    let ds = load(&[("x/Streaming_History_Audio_2021.json".to_string(), json.into_bytes())], "midnight.zip").unwrap();
+    assert_eq!(ds.plays.len(), 5);
+    let f = whole(&ds);
+    let s = stats::compute(&ds, &f);
+    let x = spotify_stats_core::extras::compute(&ds, &f, &s);
+    let day = |d: u32| stats::days_from_civil(2021, 3, d);
+    let artist = ds.groups.iter().position(|g| g.name == "Artist").unwrap();
+    assert_eq!(x.group_days[artist], 3);
+    assert_eq!((x.group_run[artist].days, x.group_run[artist].from), (2, day(1)));
+    assert_eq!((x.group_gap[artist].days, x.group_gap[artist].from, x.group_gap[artist].to), (1, day(2), day(4)));
+    let other = ds.groups.iter().position(|g| g.name == "Other").unwrap();
+    assert_eq!(x.group_days[other], 2);
+}
+
+#[test]
+fn a_zip_announcing_too_many_entries_is_refused_before_its_directory_is_read() {
+    // Only the record at a zip's end, saying it holds 60,000 entries: with no
+    // directory to read, it can only be the announced count that refuses it.
+    let mut end = b"PK\x05\x06".to_vec();
+    end.extend_from_slice(&[0, 0, 0, 0]);
+    end.extend_from_slice(&60_000u16.to_le_bytes());
+    end.extend_from_slice(&60_000u16.to_le_bytes());
+    end.extend_from_slice(&[0; 10]);
+    let said = match spotify_stats_core::load_bytes(&end, &mut |_| {}) {
+        Err(LoadError::Archive(e)) => e.to_string(),
+        _ => String::new(),
+    };
+    assert!(said.contains("too many files inside (60000)"), "{said}");
+    // A second record after it, saying 1 entry on another disk, changes nothing.
+    let mut two = end.clone();
+    two.extend_from_slice(b"PK\x05\x06\x01\x00\x01\x00\x01\x00\x01\x00");
+    two.extend_from_slice(&[0; 10]);
+    assert!(matches!(spotify_stats_core::load_bytes(&two, &mut |_| {}), Err(LoadError::Archive(e)) if e.to_string().contains("too many files inside (60000)")));
+    // Neither does any tail of bytes too short to hold a record.
+    for n in 0..30 {
+        assert!(spotify_stats_core::load_bytes(&b"PK\x05\x06PK\x06\x06PK\x06\x07PK\x05\x06\x00\x00\x00\x00\x00\x00"[..n.min(22)], &mut |_| {}).is_err());
+    }
+    // A real zip still opens.
+    assert!(spotify_stats_core::load_bytes(&fx::zip_bytes(&fx::export_files(true, false, 50)).unwrap(), &mut |_| {}).is_ok());
+}
+
+#[test]
+fn one_files_cut_is_not_the_next_files() {
+    // A playlist file longer than what is kept, and then broken: it is
+    // rejected, and the history file read after it is not said to be cut.
+    let good = fx::export_files(true, false, 50).into_iter().find(|(n, _)| n.contains("Streaming_History_Audio")).unwrap().1;
+    let mut broken = String::from("{\"playlists\":[");
+    broken.push_str(&"{},".repeat(600_000));
+    broken.push_str("{}], oops");
+    let files = vec![("x/Playlist1.json".to_string(), broken.into_bytes()), ("x/Streaming_History_Audio_2021.json".to_string(), good.clone())];
+    let ds = load_files(&files, Limits::default()).0.unwrap();
+    let said = |name: &str| ds.report.files.iter().find(|f| f.name.ends_with(name)).map(|f| format!("{:?}", f.status)).unwrap();
+    assert!(said("Playlist1.json").contains("Rejected"));
+    assert!(!said("Streaming_History_Audio_2021.json").contains("read in part"));
+
+    // More playlists than are kept: the file says it was read in part, as playlists.
+    let mut many = String::from("{\"playlists\":[");
+    many.push_str(&"{\"name\":\"p\"},".repeat(20_000));
+    many.push_str("{\"name\":\"p\"}]}");
+    let files = vec![("x/Playlist1.json".to_string(), many.into_bytes()), ("x/Streaming_History_Audio_2021.json".to_string(), good)];
+    let ds = load_files(&files, Limits::default()).0.unwrap();
+    assert_eq!(ds.playlists.len(), 20_000);
+    let said = ds.report.files.iter().find(|f| f.name.ends_with("Playlist1.json")).map(|f| format!("{:?}", f.status)).unwrap();
+    assert!(said.contains("playlists, read in part"), "{said}");
+}
+
+#[test]
+fn copies_that_differ_only_in_a_flag_are_still_found() {
+    let rec = |shuffle: bool| format!(r#"{{"ts":"2021-03-01T12:00:00Z","ms_played":60000,"master_metadata_track_name":"T","master_metadata_album_artist_name":"A","reason_start":"trackdone","reason_end":"trackdone","shuffle":{shuffle},"skipped":false,"offline":false,"incognito_mode":false}}"#);
+    let json = format!("[{},{}]", rec(true), rec(false)).into_bytes();
+    // The same file twice, as when an export is downloaded again into one folder.
+    let files = vec![("x/Streaming_History_Audio_2021.json".to_string(), json.clone()), ("x/Streaming_History_Audio_2021 (1).json".to_string(), json)];
+    let ds = load(&files, "copies.zip").unwrap();
+    assert_eq!(ds.plays.len(), 2);
+    assert_eq!(ds.report.duplicates_removed, 2);
 }

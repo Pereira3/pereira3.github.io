@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ComponentType } from "react";
 import { X } from "lucide-react";
 import {
+	EngineCrashed,
 	ExportClosed,
 	getReport,
 	localTimeZone,
@@ -70,7 +71,7 @@ type DashboardProps = {
 	onClose: () => void;
 };
 
-// An open export: what it covers, the period and content choices, the sixteen views
+// An open export: what it covers, the period and content choices, the seventeen views
 // and the one being shown. Only the shown view's figures are asked of the engine, and
 // while new ones are on their way the ones on screen stay.
 export function Dashboard({ summary, onClose }: DashboardProps) {
@@ -94,6 +95,8 @@ export function Dashboard({ summary, onClose }: DashboardProps) {
 	const [failed, setFailed] = useState<{
 		request: Request;
 		message: string;
+		// The engine crashed: the export has to be opened again, asking again can't work.
+		crashed: boolean;
 		retrying?: boolean;
 	} | null>(null);
 	// Goes up with "Try again", to ask for the same report once more.
@@ -147,6 +150,7 @@ export function Dashboard({ summary, onClose }: DashboardProps) {
 				if (!current || error instanceof ExportClosed) return;
 				setFailed({
 					request,
+					crashed: error instanceof EngineCrashed,
 					message:
 						error instanceof Error && error.message
 							? error.message
@@ -446,17 +450,21 @@ export function Dashboard({ summary, onClose }: DashboardProps) {
 					<p>
 						<strong>{problem}</strong>
 					</p>
-					<p>
-						<button
-							type="button"
-							className={styles.secondary}
-							onClick={retry}
-						>
-							Try again
-						</button>{" "}
-						If it keeps happening, close the export and open it
-						again.
-					</p>
+					{mine?.crashed ? (
+						<p>Close the export and open it again.</p>
+					) : (
+						<p>
+							<button
+								type="button"
+								className={styles.secondary}
+								onClick={retry}
+							>
+								Try again
+							</button>{" "}
+							If it keeps happening, close the export and open it
+							again.
+						</p>
+					)}
 				</div>
 			)}
 

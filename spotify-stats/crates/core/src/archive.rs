@@ -57,6 +57,14 @@ impl Role {
             Role::Ignored => "not used by this app",
         }
     }
+    /// The label of a file longer than what the app keeps of it.
+    fn cut_label(self) -> &'static str {
+        match self {
+            Role::Playlist => "playlists, read in part: there are more than the app keeps",
+            Role::Library => "library, read in part: there is more than the app keeps",
+            other => other.label(),
+        }
+    }
 }
 
 /// Decides what a file is from its name alone.
@@ -311,6 +319,62 @@ impl FileSet {
     }
 }
 
+/// The most entries a zip says it has, from the records at its end: every
+/// plausible end record in its last bytes, and the zip64 ones for counts that
+/// don't fit there. A made-up zip can hold several, and which one the zip
+/// reader goes by is its own business, so the largest count is the one
+/// checked. This is a first look, to refuse a huge directory before it is
+/// read; the count is checked again once the zip is open. `None` when no
+/// record is found: the zip reader then decides what the file is. The reader
+/// is left at the start.
+fn announced_entries<R: Read + Seek>(reader: &mut R) -> Option<u64> {
+    use std::io::SeekFrom;
+    // An end record is 22 bytes and may be followed by a comment of up to
+    // 65,535; the zip64 record and its locator (76 bytes) sit just before it.
+    const TAIL: u64 = 22 + 65_535 + 76;
+    let len = reader.seek(SeekFrom::End(0)).ok()?;
+    let from = len.saturating_sub(TAIL);
+    let mut tail = vec![0u8; (len - from) as usize];
+    reader.seek(SeekFrom::Start(from)).ok()?;
+    reader.read_exact(&mut tail).ok()?;
+    let u64_at = |bytes: &[u8], at: usize| bytes.get(at..at + 8).and_then(|b| b.try_into().ok()).map(u64::from_le_bytes);
+    let mut most: Option<u64> = None;
+    let mut seen = |n: u64| most = Some(most.map_or(n, |m: u64| m.max(n)));
+    let mut elsewhere = Vec::new();
+    for at in 0..tail.len().saturating_sub(3) {
+        match &tail[at..at + 4] {
+            // An end record: on one disk, and with a comment that fits in the file.
+            b"PK\x05\x06" if at + 22 <= tail.len() => {
+                let comment = u16::from_le_bytes([tail[at + 20], tail[at + 21]]) as usize;
+                if tail[at + 4..at + 8] == [0; 4] && at + 22 + comment <= tail.len() {
+                    seen(u16::from_le_bytes([tail[at + 10], tail[at + 11]]) as u64);
+                }
+            }
+            // A zip64 record, with the count itself.
+            b"PK\x06\x06" => {
+                if let Some(n) = u64_at(&tail, at + 32) {
+                    seen(n);
+                }
+            }
+            // A zip64 locator, saying where such a record is.
+            b"PK\x06\x07" => elsewhere.extend(u64_at(&tail, at + 8).filter(|o| *o < from)),
+            _ => {}
+        }
+    }
+    // Records the locators point to, outside the bytes already read. A few at
+    // most: a real zip has one.
+    for offset in elsewhere.into_iter().take(8) {
+        let mut record = [0u8; 40];
+        if reader.seek(SeekFrom::Start(offset)).is_ok() && reader.read_exact(&mut record).is_ok() && record[..4] == *b"PK\x06\x06" {
+            if let Some(n) = u64_at(&record, 32) {
+                seen(n);
+            }
+        }
+    }
+    reader.seek(SeekFrom::Start(0)).ok()?;
+    most
+}
+
 fn read_zip<R: Read + Seek>(
     reader: R,
     limits: &Limits,
@@ -318,6 +382,12 @@ fn read_zip<R: Read + Seek>(
     on_entry: &mut dyn FnMut(Entry<'_>) -> Result<u32, String>,
     on_progress: &mut dyn FnMut(u64, u64, &str),
 ) -> Result<(), ArchiveError> {
+    // The count the zip announces is checked before its directory is read:
+    // reading a directory of millions of entries is what would take the memory.
+    let mut reader = reader;
+    if let Some(n) = announced_entries(&mut reader) {
+        check_count(usize::try_from(n).unwrap_or(usize::MAX), limits)?;
+    }
     let mut zip = zip::ZipArchive::new(reader).map_err(|e| ArchiveError::NotAZip(e.to_string()))?;
     let n = zip.len();
     check_count(n, limits)?;
@@ -386,10 +456,16 @@ fn finish(
 ) {
     let len = bytes.len() as u64;
     let (records, status) = match status {
-        FileStatus::Read(l) => match on_entry(Entry { name: &shown, role, bytes }) {
-            Ok(n) => (n, FileStatus::Read(l)),
-            Err(e) => (0, FileStatus::Rejected(e)),
-        },
+        FileStatus::Read(l) => {
+            let taken = on_entry(Entry { name: &shown, role, bytes });
+            // Asked whatever the outcome, so that one file's answer is never the next one's.
+            let cut = crate::parse::take_cut();
+            match taken {
+                // A playlist or library file too long to keep whole says so.
+                Ok(n) => (n, FileStatus::Read(if cut { role.cut_label() } else { l })),
+                Err(e) => (0, FileStatus::Rejected(e)),
+            }
+        }
         s => (0, s),
     };
     report.files.push(FileReport { name: shown, bytes: len, records, status });

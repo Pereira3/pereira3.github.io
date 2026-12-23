@@ -10,7 +10,7 @@ export const noteSections = [
 	{ id: "websites", title: "Interesting Websites", icon: "globe" },
 ] as const;
 
-export type NoteSectionId = (typeof noteSections)[number]["id"];
+type NoteSectionId = (typeof noteSections)[number]["id"];
 
 export type Note = {
 	id: string; // the file's name without .md, also its address: /notes/<id>

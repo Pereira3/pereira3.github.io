@@ -139,7 +139,7 @@ export function dayNumber(day: string): number {
 }
 
 // The opposite: a count of days since 1970 -> "YYYY-MM-DD".
-export function dayText(dayNumber: number): string {
+function dayText(dayNumber: number): string {
 	return new Date(dayNumber * DAY_MS).toISOString().slice(0, 10);
 }
 

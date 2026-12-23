@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Outlet, useLocation } from "react-router";
+import { PageError } from "@/components/PageError/PageError";
 import { Sidebar } from "@/components/Sidebar/Sidebar";
 import styles from "@/components/Layout/Layout.module.css";
 
@@ -82,7 +83,9 @@ export function Layout() {
 
 			<main id="main" className={styles.main} tabIndex={-1}>
 				<div className={styles.content}>
-					<Outlet />
+					<PageError at={pathname}>
+						<Outlet />
+					</PageError>
 				</div>
 			</main>
 		</div>

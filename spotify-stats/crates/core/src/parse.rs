@@ -235,10 +235,17 @@ pub fn parse_ts(s: &str) -> Option<i64> {
 pub struct ParseCounts {
     pub records: u32,
     pub bad: u32,
+    /// Records left out because [`MAX_PLAYS`] were already kept.
+    pub over: u32,
 }
 
-/// Hard cap on stored plays (about 600 MB of memory at worst).
-pub const MAX_PLAYS: usize = 20_000_000;
+/// Hard cap on stored plays, which take about 30 bytes each. The statistics
+/// keep tables that can grow with them (time per artist and year, per track
+/// and year...), so this and the cap on names in `model.rs` are what bound
+/// the engine's memory on an export made to be heavy. The heaviest real
+/// histories are a few hundred thousand plays; what is past the cap is left
+/// out and counted.
+pub const MAX_PLAYS: usize = 5_000_000;
 
 fn ms_of(v: &Val) -> u32 {
     v.num().filter(|n| n.is_finite() && *n > 0.0).map(|n| n.min(u32::MAX as f64) as u32).unwrap_or(0)
@@ -246,7 +253,7 @@ fn ms_of(v: &Val) -> u32 {
 
 fn push_rec(b: &mut Builder, r: &Rec, video: bool, counts: &mut ParseCounts) {
     if b.ds.plays.len() >= MAX_PLAYS {
-        counts.bad += 1;
+        counts.over += 1;
         return;
     }
     let play = if let Some(ts) = r.ts.str().and_then(parse_ts) {
@@ -254,6 +261,9 @@ fn push_rec(b: &mut Builder, r: &Rec, video: bool, counts: &mut ParseCounts) {
         let (kind, item, album) = if r.master_metadata_track_name.str().is_some() || r.spotify_track_uri.str().is_some() {
             let g = b.group(Kind::Track, r.master_metadata_album_artist_name.str().unwrap_or("(unknown artist)"));
             let i = b.item(Kind::Track, g, r.master_metadata_track_name.str().unwrap_or("(unknown track)"));
+            if let Some(uri) = r.spotify_track_uri.str() {
+                b.track_uri(i, uri);
+            }
             let a = r.master_metadata_album_album_name.str().map(|n| b.album(g, n)).unwrap_or(NONE);
             (Kind::Track, i, a)
         } else if r.episode_name.str().is_some() || r.spotify_episode_uri.str().is_some() {
@@ -418,6 +428,14 @@ const MAX_PARSED: usize = 500_000;
 thread_local! {
     /// How many more elements the file being read may keep: see [`Capped`].
     static ROOM: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Whether the file being read had more elements than there was room for.
+    static CUT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// True when the playlist or library file read last held more than is kept
+/// (see [`MAX_PARSED`], `MAX_PLAYLISTS` and `MAX_LIB_ITEMS`). Asking forgets it.
+pub fn take_cut() -> bool {
+    CUT.replace(false)
 }
 
 /// A list that keeps its elements while there is room (see [`MAX_PARSED`])
@@ -451,7 +469,9 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Capped<T> {
                         None => return Ok(Capped(kept)),
                     }
                 }
-                while a.next_element::<IgnoredAny>()?.is_some() {}
+                while a.next_element::<IgnoredAny>()?.is_some() {
+                    CUT.set(true);
+                }
                 Ok(Capped(kept))
             }
         }
@@ -465,11 +485,13 @@ fn s(v: &Val) -> String {
 
 pub fn parse_playlists(bytes: &[u8], b: &mut Builder) -> Result<u32, String> {
     ROOM.set(MAX_PARSED);
+    CUT.set(false);
     let f: PlFile = serde_json::from_slice(strip_bom(bytes)).map_err(|e| format!("not the expected format: {}", describe(&e)))?;
     let mut n = 0;
     let mut stored: usize = b.ds.playlists.iter().map(|p| p.tracks.len()).sum();
     for p in f.playlists.0 {
         if b.ds.playlists.len() >= MAX_PLAYLISTS {
+            CUT.set(true);
             break;
         }
         let mut out = Playlist { name: s(&p.name), last_modified: s(&p.last_modified), ..Default::default() };
@@ -479,7 +501,10 @@ pub fn parse_playlists(bytes: &[u8], b: &mut Builder) -> Result<u32, String> {
                     stored += 1;
                     out.tracks.push(LibTrack { artist: s(&t.artist_name), name: s(&t.track_name), album: s(&t.album_name), added: s(&it.added) });
                 }
-                _ => out.other_items += 1,
+                // More tracks than are kept: the file is read in part.
+                Some(_) => CUT.set(true),
+                // An episode or another kind of item.
+                None => {}
             }
         }
         b.ds.playlists.push(out);
@@ -520,6 +545,7 @@ struct LibRow<'a> {
 
 pub fn parse_library(bytes: &[u8], b: &mut Builder) -> Result<u32, String> {
     ROOM.set(MAX_PARSED);
+    CUT.set(false);
     let f: LibFile = serde_json::from_slice(strip_bom(bytes)).map_err(|e| format!("not the expected format: {}", describe(&e)))?;
     let lib = &mut b.ds.library;
     lib.present = true;

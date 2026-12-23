@@ -6,6 +6,7 @@ import { sections } from "@/data/sections";
 import { Hub } from "@/pages/Hub/Hub";
 import { NotFound } from "@/pages/NotFound/NotFound";
 import { ProjectPage } from "@/pages/ProjectPage/ProjectPage";
+import { isPlainName } from "@/utils/plainName";
 
 // What's at /<name>: a section (/apps), an archive category (/university) or a project
 // (/locruss). Their names never clash: catalog.ts gives a project another address if
@@ -14,7 +15,13 @@ export function TopLevelPage() {
 	const { name = "" } = useParams();
 	// Addresses are lowercase; one typed with capitals goes to its page.
 	const lower = name.toLowerCase();
-	if (lower !== name) return <Navigate to={`/${lower}`} replace />;
+	// (Only a plain name: an address can hold an encoded "/", which is no page.)
+	if (lower !== name)
+		return isPlainName(name) ? (
+			<Navigate to={`/${lower}`} replace />
+		) : (
+			<NotFound />
+		);
 	const section = sections.find((s) => s.id === name);
 	if (section) return <Hub section={section} />;
 	const category = archiveCategories.find((c) => c.id === name);

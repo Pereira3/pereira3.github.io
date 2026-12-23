@@ -61,6 +61,19 @@ pub struct Item {
     pub name: String,
     /// Index into [`Dataset::groups`]: the artist, show or audiobook.
     pub group: u32,
+    /// A track's Spotify id (the 22 characters after `spotify:track:`), as
+    /// the extended history gives it; zeros when it doesn't.
+    pub track_id: [u8; 22],
+}
+
+impl Item {
+    /// The track's Spotify id: 22 letters and digits, checked when it was read.
+    pub fn track_id(&self) -> Option<&str> {
+        if self.track_id[0] == 0 {
+            return None;
+        }
+        std::str::from_utf8(&self.track_id).ok()
+    }
 }
 
 /// An artist, podcast show or audiobook title.
@@ -78,7 +91,6 @@ pub struct Album {
 
 #[derive(Clone, Debug)]
 pub struct Platform {
-    pub raw: String,
     pub family: crate::platform::Family,
     pub label: String,
 }
@@ -88,7 +100,6 @@ pub struct Playlist {
     pub name: String,
     pub last_modified: String,
     pub tracks: Vec<LibTrack>,
-    pub other_items: u32,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -134,6 +145,8 @@ pub struct LoadReport {
     pub duplicates_removed: u32,
     pub account_overlap_dropped: u32,
     pub bad_records: u32,
+    /// Stream records left out because the cap on stored plays was reached.
+    pub over_limit: u32,
     pub zero_ms: u32,
     pub no_content: u32,
     pub entries_total: u32,
@@ -202,7 +215,11 @@ pub struct Builder {
 }
 
 /// Caps on distinct names, so a hostile file cannot grow the tables forever.
-const MAX_NAMES: usize = 4_000_000;
+/// The most artists, the most tracks and the most albums kept. A name is up
+/// to about 300 bytes and is held twice while loading, so this is what bounds
+/// the memory names can take; real exports have tens of thousands. Streams of
+/// a name past the cap are kept without it.
+const MAX_NAMES: usize = 500_000;
 
 impl Builder {
     pub fn group(&mut self, kind: Kind, name: &str) -> u32 {
@@ -228,9 +245,19 @@ impl Builder {
             return NONE;
         }
         let id = self.ds.items.len() as u32;
-        self.ds.items.push(Item { kind, name: name.clone(), group });
+        self.ds.items.push(Item { kind, name: name.clone(), group, track_id: [0; 22] });
         self.items.insert((group, name), id);
         id
+    }
+
+    /// Remembers a track's Spotify id from its URI, the first one met. Anything
+    /// but `spotify:track:` and 22 letters and digits is left out.
+    pub fn track_uri(&mut self, item: u32, uri: &str) {
+        let (Some(it), Some(id)) = (self.ds.items.get_mut(item as usize), uri.strip_prefix("spotify:track:")) else { return };
+        let id = id.as_bytes();
+        if it.track_id[0] == 0 && id.len() == 22 && id.iter().all(u8::is_ascii_alphanumeric) {
+            it.track_id.copy_from_slice(id);
+        }
     }
 
     pub fn album(&mut self, group: u32, name: &str) -> u32 {
@@ -257,7 +284,7 @@ impl Builder {
         }
         let id = self.ds.platforms.len() as u16;
         let (family, label) = crate::platform::classify(&raw);
-        self.ds.platforms.push(Platform { raw: raw.clone(), family, label });
+        self.ds.platforms.push(Platform { family, label });
         self.platforms.insert(raw, id);
         id
     }

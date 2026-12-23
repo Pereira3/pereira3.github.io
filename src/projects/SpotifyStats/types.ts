@@ -23,6 +23,7 @@ export type ViewId =
 	| "timeline"
 	| "discovery"
 	| "records"
+	| "mixes"
 	| "skips"
 	| "shuffle"
 	| "devices"
@@ -83,7 +84,7 @@ export type Summary = {
 	firstStart: number;
 	lastStart: number;
 	counts: SummaryCounts;
-	// All sixteen views, in order.
+	// All seventeen views, in order.
 	views: ViewInfo[];
 };
 
@@ -187,6 +188,7 @@ export type Report = {
 	timeline?: Timeline;
 	discovery?: Discovery;
 	records?: Records;
+	mixes?: Mixes;
 	skips?: Skips;
 	shuffle?: Shuffle;
 	devices?: Devices;
@@ -221,6 +223,38 @@ export type Overview = {
 	monthlyMs: number[];
 	// One row per year, newest first.
 	years: YearRow[];
+	// The five artists and tracks with the most time, music only (the summary card).
+	topArtists: Named[];
+	topTracks: TitleMs[];
+};
+
+// ---- Make a playlist ----
+
+// Which list a Mix is; views/Mixes.tsx has each one's title and what it holds.
+export type MixKey =
+	| "top"
+	| "time"
+	| "oneEach"
+	| "forgotten"
+	| "recent"
+	| "early"
+	| "neverSkipped"
+	| "loops"
+	| "streaks";
+
+export type MixTrack = {
+	name: string;
+	artist: string;
+	// The track's Spotify id (22 letters and digits), or null: the account data's
+	// history has none.
+	id: string | null;
+	plays: number;
+	ms: number;
+};
+
+export type Mixes = {
+	// The lists with any track (at most 100 each), in a fixed order. Music only.
+	mixes: { key: MixKey; tracks: MixTrack[] }[];
 };
 
 export type YearRow = {
@@ -527,7 +561,8 @@ export type Timeline = {
 
 export type Discovery = {
 	// Time on tracks in the very month they were first heard, and its share of the
-	// time on named tracks. The export's first month counts whole: everything is new.
+	// time on named tracks. "First heard" looks at the whole history, not only the
+	// period: the export's first month counts whole, since everything in it is new.
 	newMs: number;
 	newShare: number;
 	// The same share, one per month: of that month's time on named tracks.
@@ -909,6 +944,8 @@ export type Data = {
 	overlapDropped: number;
 	// Records that couldn't be read.
 	badRecords: number;
+	// Streams left out because the most the engine keeps (5,000,000) was reached.
+	overLimit: number;
 	// Streams of zero length (kept; they add no time).
 	zeroMs: number;
 	// Streams with no title (kept in the totals only).

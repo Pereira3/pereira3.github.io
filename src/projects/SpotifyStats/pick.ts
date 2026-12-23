@@ -160,13 +160,13 @@ async function gather(
 					"Those are several zips. Open them one at a time, or unpack them into one folder and open that.",
 			};
 		const zip = zips[0];
-		return {
-			kind: "zip",
-			file:
-				zip instanceof File
-					? zip
-					: await fileOf(zip as FileSystemFileEntry),
-		};
+		// With the same size check as a zip picked with the button.
+		return pickZip(
+			zip instanceof File
+				? zip
+				: await fileOf(zip as FileSystemFileEntry),
+			true,
+		);
 	}
 	const files: ExportFile[] = loose.map((file) => ({
 		path: file.name,

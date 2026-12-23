@@ -27,7 +27,8 @@ type DataTableProps<Row> = {
 	// Draws a bar under each row's first cell, as long as this value is of the
 	// largest one: what turns a table into a ranked bar chart.
 	bar?: (row: Row) => number;
-	// Rows shown at first, and added by each "Show more". Default 25; 0 shows all.
+	// Rows shown at first; each "Show more" adds as many, and at least 25. Default 25;
+	// 0 shows all.
 	pageSize?: number;
 	// How many rows exist before the engine cut the list (List.total), to say so when
 	// there are more than were sent.

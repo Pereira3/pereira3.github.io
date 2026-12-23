@@ -60,7 +60,7 @@ export function DiscoveryView({
 
 			<Section
 				title="Share of listening that was new, per month"
-				note="Time on tracks in the very month you first heard them, out of that month's time on tracks. The first month shown is always all new."
+				note="Time on tracks in the very month you first heard them, out of that month's time on tracks. What you heard before the period shown is not new in it; the first month of your history is always all new."
 			>
 				<BarChart
 					label="Share of each month's listening that was on new tracks"
@@ -114,7 +114,7 @@ export function DiscoveryView({
 
 			<Section
 				title="What each year brought"
-				note="Artists first heard that year within the period shown, and the five of them you listened to the most."
+				note="Artists first heard that year, and the five of them you listened to the most in the period shown."
 			>
 				<DataTable
 					label="Artists first heard in each year"

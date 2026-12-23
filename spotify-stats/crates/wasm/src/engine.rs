@@ -330,9 +330,10 @@ mod tests {
         assert!(s["counts"]["streams"].as_u64().unwrap() > 2000);
         assert_eq!(s["counts"]["playlists"], 1);
         let views = s["views"].as_array().unwrap();
-        assert_eq!(views.len(), 16);
+        assert_eq!(views.len(), 17);
         assert!(views.iter().all(|v| v["available"] == true));
-        assert_eq!(views[13]["id"], "offlinePrivate");
+        assert_eq!(views[14]["id"], "offlinePrivate");
+        assert_eq!(views[9]["name"], "Make a playlist");
         assert_eq!(views[6]["name"], "Month by month");
         assert_eq!(views[4]["name"], "Tracks & albums");
 
@@ -533,6 +534,50 @@ mod tests {
     }
 
     #[test]
+    fn playlists_to_make_and_the_card() {
+        let mut e = engine(true, false);
+        let r = report(&mut e, r#"{"timeZone":"Europe/Lisbon","views":["mixes","overview","tracks"]}"#);
+        let mixes = r["mixes"]["mixes"].as_array().unwrap();
+        let keys: Vec<&str> = mixes.iter().map(|m| m["key"].as_str().unwrap()).collect();
+        assert!(keys.starts_with(&["top", "time", "oneEach"]), "{keys:?}");
+        for m in mixes {
+            let tracks = m["tracks"].as_array().unwrap();
+            assert!(!tracks.is_empty() && tracks.len() <= 100);
+            // From the extended history, every track has its Spotify id: 22 letters and digits.
+            assert!(tracks.iter().all(|t| t["id"].as_str().is_some_and(|id| id.len() == 22 && id.bytes().all(|b| b.is_ascii_alphanumeric()))));
+        }
+        // The most played list is the tracks view's own order.
+        let top = mixes[0]["tracks"].as_array().unwrap();
+        assert!(top.windows(2).all(|w| w[0]["plays"].as_u64() >= w[1]["plays"].as_u64()));
+        assert_eq!(top[0]["name"], r["tracks"]["byPlays"]["rows"][0]["name"]);
+        // One per artist: no artist twice.
+        let one = mixes[2]["tracks"].as_array().unwrap();
+        let artists: std::collections::HashSet<&str> = one.iter().map(|t| t["artist"].as_str().unwrap()).collect();
+        assert_eq!(artists.len(), one.len());
+
+        let o = &r["overview"];
+        // A year's top track is a track and its new artists are artists, though
+        // the fake history has podcast episodes far longer than any song.
+        let all = report(&mut e, r#"{"views":["overview","artists"]}"#);
+        let years = all["overview"]["years"].as_array().unwrap();
+        assert!(years.iter().all(|y| y["topTrack"]["name"].as_str().unwrap().starts_with("Song ")));
+        assert_eq!(years.iter().map(|y| y["newArtists"].as_u64().unwrap()).sum::<u64>(), all["artists"]["count"].as_u64().unwrap());
+        assert_eq!(o["topArtists"].as_array().unwrap().len(), 5);
+        assert_eq!(o["topTracks"].as_array().unwrap().len(), 5);
+        assert!(o["topArtists"].as_array().unwrap().windows(2).all(|w| w[0]["ms"].as_u64() >= w[1]["ms"].as_u64()));
+
+        // A URI that is not a track's 22 characters is not kept.
+        let bad = r#"[{"ts":"2021-03-04T10:00:00Z","ms_played":200000,"master_metadata_track_name":"T","master_metadata_album_artist_name":"A","spotify_track_uri":"spotify:track:<script>alert(1)</script>"}]"#;
+        let path = "x/Streaming_History_Audio_2021.json";
+        let mut f = Folder::default();
+        assert!(f.list(path, bad.len() as u64).unwrap());
+        f.add(path, bad.as_bytes().to_vec()).unwrap();
+        let mut e = f.finish().unwrap();
+        let r = report(&mut e, r#"{"views":["mixes"]}"#);
+        assert!(r["mixes"]["mixes"][0]["tracks"][0]["id"].is_null());
+    }
+
+    #[test]
     fn the_added_views_follow_the_filter() {
         let mut e = engine(true, true);
         let r = report(&mut e, r#"{"content":"podcasts"}"#);
@@ -542,6 +587,16 @@ mod tests {
         assert!(r["timeline"].is_null());
         assert!(r["records"]["first"]["at"].as_str().unwrap().starts_with("2021-"));
         assert_eq!(r["discovery"]["finds"].as_array().unwrap().len(), 1);
+        // What was heard in 2020 is not new in 2021: the year alone finds what
+        // the whole history says was found that year.
+        let whole = report(&mut e, r#"{"views":["discovery","artists"]}"#);
+        let years = whole["discovery"]["finds"].as_array().unwrap();
+        let in_2021 = years.iter().find(|y| y["year"] == 2021).unwrap();
+        assert_eq!(r["discovery"]["finds"][0]["count"], in_2021["count"]);
+        assert!(in_2021["count"].as_u64().unwrap() < years.iter().find(|y| y["year"] == 2020).unwrap()["count"].as_u64().unwrap());
+        assert!(r["discovery"]["newShare"].as_f64().unwrap() < 0.9);
+        let found: u64 = years.iter().map(|y| y["count"].as_u64().unwrap()).sum();
+        assert_eq!(found, whole["artists"]["count"].as_u64().unwrap());
         // An account-only export has no skips, and still fills the three views.
         let mut e = engine(false, true);
         let r = report(&mut e, "{}");

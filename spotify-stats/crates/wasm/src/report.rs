@@ -1,4 +1,4 @@
-//! Everything the sixteen views show, as plain data.
+//! Everything the seventeen views show, as plain data.
 //!
 //! The numbers come from `core::stats`; this module only picks, ranks, caps
 //! and names them. Durations are milliseconds, rates are fractions from 0 to
@@ -31,6 +31,7 @@ pub enum ViewId {
     Timeline,
     Discovery,
     Records,
+    Mixes,
     Skips,
     Shuffle,
     Devices,
@@ -41,7 +42,7 @@ pub enum ViewId {
 }
 
 impl ViewId {
-    pub const ALL: [ViewId; 16] = [
+    pub const ALL: [ViewId; 17] = [
         ViewId::Overview,
         ViewId::Time,
         ViewId::Habits,
@@ -51,6 +52,7 @@ impl ViewId {
         ViewId::Timeline,
         ViewId::Discovery,
         ViewId::Records,
+        ViewId::Mixes,
         ViewId::Skips,
         ViewId::Shuffle,
         ViewId::Devices,
@@ -70,6 +72,7 @@ impl ViewId {
             ViewId::Timeline => "Month by month",
             ViewId::Discovery => "Discovery & loyalty",
             ViewId::Records => "Records",
+            ViewId::Mixes => "Make a playlist",
             ViewId::Skips => "Skips & control",
             ViewId::Shuffle => "Shuffle",
             ViewId::Devices => "Devices",
@@ -253,6 +256,8 @@ pub struct Report {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub records: Option<Records>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub mixes: Option<Mixes>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub skips: Option<Skips>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shuffle: Option<Shuffle>,
@@ -289,6 +294,7 @@ pub fn build(ds: &Dataset, lib: &LibraryStats, s: &Stats, x: &Extras, filter: Fi
         timeline: want(ViewId::Timeline).then(|| timeline(&c)),
         discovery: want(ViewId::Discovery).then(|| discovery(&c)),
         records: want(ViewId::Records).then(|| records(&c)),
+        mixes: want(ViewId::Mixes).then(|| mixes(&c)),
         skips: want(ViewId::Skips).then(|| skips(&c)),
         shuffle: want(ViewId::Shuffle).then(|| shuffle(&c)),
         devices: want(ViewId::Devices).then(|| devices(&c)),
@@ -318,6 +324,10 @@ pub struct Overview {
     pub last_day: String,
     pub monthly_ms: Vec<u64>,
     pub years: Vec<YearRow>,
+    /// The five artists and tracks with the most time, music only: what the
+    /// summary card shows.
+    pub top_artists: Vec<Named>,
+    pub top_tracks: Vec<TitleMs>,
 }
 
 #[derive(Serialize)]
@@ -341,7 +351,11 @@ pub struct YearRow {
 
 fn overview(c: &Cx) -> Overview {
     let (s, ds) = (c.s, c.ds);
+    let top_artists = ranked(&s.groups, Metric::Time, |g| ds.groups[g].kind == Kind::Track);
+    let top_tracks = ranked(&s.items, Metric::Time, |i| ds.items[i].kind == Kind::Track);
     Overview {
+        top_artists: top_artists.iter().take(5).map(|g| Named { name: c.group(*g), ms: s.groups[*g as usize].ms }).collect(),
+        top_tracks: top_tracks.iter().take(5).map(|i| TitleMs { name: ds.item_name(*i).to_string(), artist: c.item_artist(*i as usize), ms: s.items[*i as usize].ms }).collect(),
         total_ms: s.total.ms,
         plays: s.total.plays,
         streams: s.total.records,
@@ -1039,7 +1053,7 @@ fn discovery(c: &Cx) -> Discovery {
 
     // By the year each was first heard: how many, and the five most listened.
     let mut found: std::collections::HashMap<i32, (usize, Vec<u32>)> = std::collections::HashMap::new();
-    for g in &groups {
+    for g in groups.iter().filter(|g| !s.group_before[**g as usize]) {
         let e = found.entry(civil_from_days(agg(*g).first).0).or_default();
         e.0 += 1;
         if e.1.len() < 5 {
@@ -1208,6 +1222,73 @@ fn records(c: &Cx) -> Records {
         artist_streaks: list(&artist_streaks, o.limit, |g| StreakRow { name: c.group(g), artist: String::new(), days: x.group_run[g as usize].days, from: day(x.group_run[g as usize].from) }),
         track_streaks: list(&track_streaks, o.limit, |i| StreakRow { name: ds.item_name(i).to_string(), artist: c.item_artist(i as usize), days: x.item_run[i as usize].days, from: day(x.item_run[i as usize].from) }),
     }
+}
+
+// ---- Make a playlist ----------------------------------------------------------------
+
+/// How many tracks a list holds at most.
+const MIX_TRACKS: usize = 100;
+
+#[derive(Serialize)]
+pub struct MixTrack {
+    pub name: String,
+    pub artist: String,
+    /// The track's Spotify id (22 letters and digits), when the export has it.
+    pub id: Option<String>,
+    pub plays: u32,
+    pub ms: u64,
+}
+
+#[derive(Serialize)]
+pub struct Mix {
+    /// Which list this is: the page has its title and what it says.
+    pub key: &'static str,
+    pub tracks: Vec<MixTrack>,
+}
+
+#[derive(Serialize)]
+pub struct Mixes {
+    /// The lists with any track, in a fixed order.
+    pub mixes: Vec<Mix>,
+}
+
+/// Lists of tracks worth a playlist, from the period and content shown. Music only.
+fn mixes(c: &Cx) -> Mixes {
+    let (s, ds, x) = (c.s, c.ds, c.x);
+    let is_track = |i: usize| ds.items[i].kind == Kind::Track;
+    let by_plays = ranked(&s.items, Metric::Plays, is_track);
+    let pick = |keep: &dyn Fn(usize) -> bool| -> Vec<u32> { by_plays.iter().copied().filter(|i| keep(*i as usize)).take(MIX_TRACKS).collect() };
+    let agg = |i: usize| &s.items[i];
+
+    // One per artist: each artist's most played track, the most played first.
+    let mut met = std::collections::HashSet::new();
+    let one_each: Vec<u32> = by_plays.iter().copied().filter(|i| agg(*i as usize).plays >= 3 && met.insert(ds.items[*i as usize].group)).take(MIX_TRACKS).collect();
+    // Played again and again in a row, the longest loop first; each track once.
+    let mut met = std::collections::HashSet::new();
+    let loops: Vec<u32> = x.loops.iter().map(|l| l.0).filter(|i| ds.items.get(*i as usize).is_some_and(|it| it.kind == Kind::Track) && met.insert(*i)).collect();
+    let mut streaks: Vec<u32> = (0..x.item_run.len() as u32).filter(|i| x.item_run[*i as usize].days >= STREAK_DAYS && is_track(*i as usize)).collect();
+    streaks.sort_by_key(|i| (std::cmp::Reverse(x.item_run[*i as usize].days), *i));
+    streaks.truncate(MIX_TRACKS);
+    // "Lately" and "at the start" only say something over a long period.
+    let long = s.last_day - s.first_day >= 365;
+
+    let lists: [(&'static str, Vec<u32>); 9] = [
+        // A track only ever skipped is not one that was played.
+        ("top", pick(&|i| agg(i).plays >= 1)),
+        ("time", ranked(&s.items, Metric::Time, |i| is_track(i) && agg(i).plays >= 1).into_iter().take(MIX_TRACKS).collect()),
+        ("oneEach", one_each),
+        ("forgotten", pick(&|i| agg(i).plays >= 15 && agg(i).last < s.last_day - 365)),
+        ("recent", if long { pick(&|i| agg(i).plays >= 3 && agg(i).first > s.last_day - 90 && !s.item_before[i]) } else { Vec::new() }),
+        ("early", if long { pick(&|i| agg(i).plays >= 3 && agg(i).first < s.first_day + 90) } else { Vec::new() }),
+        ("neverSkipped", pick(&|i| agg(i).skips == 0 && agg(i).ext >= 20 && agg(i).plays >= 20)),
+        ("loops", loops),
+        ("streaks", streaks),
+    ];
+    let track = |i: u32| {
+        let it = &ds.items[i as usize];
+        MixTrack { name: it.name.clone(), artist: c.item_artist(i as usize), id: it.track_id().map(str::to_string), plays: agg(i as usize).plays, ms: agg(i as usize).ms }
+    };
+    Mixes { mixes: lists.into_iter().filter(|(_, ids)| !ids.is_empty()).map(|(key, ids)| Mix { key, tracks: ids.into_iter().map(track).collect() }).collect() }
 }
 
 // ---- Skips and control --------------------------------------------------------------
@@ -1770,6 +1851,8 @@ pub struct Data {
     pub duplicates_removed: u32,
     pub overlap_dropped: u32,
     pub bad_records: u32,
+    /// Streams left out because the most the app keeps was reached.
+    pub over_limit: u32,
     pub zero_ms: u32,
     pub no_content: u32,
     pub files: Vec<FileRow>,
@@ -1804,6 +1887,7 @@ fn data(ds: &Dataset) -> Data {
         duplicates_removed: r.duplicates_removed,
         overlap_dropped: r.account_overlap_dropped,
         bad_records: r.bad_records,
+        over_limit: r.over_limit,
         zero_ms: r.zero_ms,
         no_content: r.no_content,
         files: r

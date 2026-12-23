@@ -5,6 +5,7 @@ import { Layout } from "@/components/Layout/Layout";
 import { WelcomeScreen } from "@/components/WelcomeScreen/WelcomeScreen";
 import { Home } from "@/pages/Home/Home";
 import { NotFound } from "@/pages/NotFound/NotFound";
+import { isPlainName } from "@/utils/plainName";
 import { TopLevelPage } from "@/pages/TopLevelPage";
 import { projects } from "@/data/catalog";
 import { AccountPage, Notes } from "@/pages/lazyPages";
@@ -18,13 +19,16 @@ import { AccountPage, Notes } from "@/pages/lazyPages";
 // (still in links shared with a "#"), go to where the page is now: a project's may have
 // changed (see catalog.ts), a category's is its id.
 function OldProjectAddress() {
-	const { id } = useParams();
+	const { id = "" } = useParams();
+	// An address can hold an encoded "/": only a plain name is sent on.
+	if (!isPlainName(id)) return <NotFound />;
 	const slug = projects.find((project) => project.id === id)?.slug ?? id;
 	return <Navigate to={`/${slug}`} replace />;
 }
 
 function OldCategoryAddress() {
-	const { id } = useParams();
+	const { id = "" } = useParams();
+	if (!isPlainName(id)) return <NotFound />;
 	return <Navigate to={`/${id}`} replace />;
 }
 

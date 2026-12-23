@@ -14,8 +14,8 @@ const supabase = createClient(
 	"sb_publishable_JwEs8TZmAwc7FM9u0u8Kxg_2TRds2vy",
 	{
 		auth: {
-			// The site's routes live after "#", where Supabase would otherwise look for
-			// sign-in links. This site has none, so it mustn't read the address.
+			// Supabase would otherwise look in the address for sign-in links. This site
+			// has none, so it mustn't read the address.
 			detectSessionInUrl: false,
 		},
 	},

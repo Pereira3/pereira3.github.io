@@ -755,3 +755,43 @@
 		outline-offset: -1px;
 	}
 }
+
+/* ---- Things to keep: the buttons that save or copy, and the summary card ---------- */
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 0.5rem;
+}
+
+.action {
+	padding: 0.4rem 0.8rem;
+	border: 1px solid var(--rule);
+	border-radius: 10px;
+	background: transparent;
+	color: var(--text);
+	font: inherit;
+	font-size: 0.875rem;
+	font-weight: 600;
+	transition: background-color var(--speed);
+}
+
+.action:hover {
+	background: var(--surface-hover);
+}
+
+.actionSaid {
+	color: var(--text-muted);
+	font-size: 0.875rem;
+}
+
+.cardPreview {
+	display: block;
+	width: 100%;
+	max-width: 22rem;
+	height: auto;
+	border: 1px solid var(--rule);
+	border-radius: 14px;
+}

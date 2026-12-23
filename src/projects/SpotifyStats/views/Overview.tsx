@@ -9,6 +9,7 @@ import {
 	share,
 } from "@/projects/SpotifyStats/format";
 import type { ViewProps } from "@/projects/SpotifyStats/views/props";
+import { SummaryCard } from "@/projects/SpotifyStats/views/SummaryCard";
 import {
 	BarChart,
 	DataTable,
@@ -19,7 +20,8 @@ import {
 
 const DAY_MS = 86_400_000;
 
-// Overview: the headline totals, the hours of each month, and each year at a glance.
+// Overview: the headline totals, the hours of each month, each year at a glance, and a
+// picture of it all to keep.
 export function OverviewView({ data, report }: ViewProps<"overview">) {
 	const activeDays = Math.max(data.activeDays, 1);
 	const calendarDays = Math.max(data.calendarDays, 1);
@@ -144,6 +146,10 @@ export function OverviewView({ data, report }: ViewProps<"overview">) {
 					]}
 				/>
 			</Section>
+
+			{data.topArtists.length > 0 && (
+				<SummaryCard data={data} report={report} />
+			)}
 		</>
 	);
 }

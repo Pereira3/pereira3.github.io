@@ -129,7 +129,6 @@ pub struct MonthStats {
     pub offline: u32,
     pub private: u32,
     pub new_groups: u32,
-    pub new_items: u32,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -187,6 +186,10 @@ pub struct Stats {
     pub group_items: Vec<u32>,
     pub group_years: Vec<u64>,
     pub items: Vec<Agg>,
+    /// Heard before the period began, under the same content and private
+    /// choices: such a track or artist is not new in the period.
+    pub item_before: Vec<bool>,
+    pub group_before: Vec<bool>,
     /// Most plays of one item in a single day: (plays, day).
     pub item_best_day: Vec<(u16, i32)>,
     pub albums: Vec<Agg>,
@@ -323,6 +326,8 @@ pub fn compute(ds: &Dataset, f: &Filter) -> Stats {
         group_items: vec![0; ds.groups.len()],
         group_years: vec![0; ds.groups.len()],
         items: vec![Agg::default(); ds.items.len()],
+        item_before: vec![false; ds.items.len()],
+        group_before: vec![false; ds.groups.len()],
         item_best_day: vec![(0, 0); ds.items.len()],
         albums: vec![Agg::default(); ds.albums.len()],
         platforms: vec![Agg::default(); ds.platforms.len()],
@@ -389,7 +394,16 @@ pub fn compute(ds: &Dataset, f: &Filter) -> Stats {
         let start = p.start();
         let local = clock.local(start);
         let day = local.div_euclid(86_400) as i32;
-        if day < f.from_day || day > f.to_day {
+        if day < f.from_day {
+            if let Some(it) = ds.items.get(p.item as usize) {
+                s.item_before[p.item as usize] = true;
+                if let Some(slot) = s.group_before.get_mut(it.group as usize) {
+                    *slot = true;
+                }
+            }
+            continue;
+        }
+        if day > f.to_day {
             continue;
         }
         let hour = (local.rem_euclid(86_400) / 3600) as usize;
@@ -603,10 +617,6 @@ pub fn compute(ds: &Dataset, f: &Filter) -> Stats {
         if item.group != NONE {
             s.group_items[item.group as usize] += 1;
         }
-        let (y, m, _) = civil_from_days(a.first);
-        if let Some(mm) = month_map.get_mut(&(y * 12 + m as i32 - 1)) {
-            mm.new_items += 1;
-        }
     }
     for (g, a) in s.groups.iter().enumerate() {
         if a.records == 0 {
@@ -617,12 +627,19 @@ pub fn compute(ds: &Dataset, f: &Filter) -> Stats {
             Kind::Episode => s.distinct_shows += 1,
             _ => {}
         }
+        if s.group_before[g] {
+            continue;
+        }
         let (y, m, _) = civil_from_days(a.first);
         if let Some(mm) = month_map.get_mut(&(y * 12 + m as i32 - 1)) {
             mm.new_groups += 1;
         }
-        if let Some(yy) = year_map.get_mut(&y) {
-            yy.new_groups += 1;
+        // A year's new artists are artists, unless the filter asks for
+        // podcasts or audiobooks; the month's count is of artists and shows.
+        if ds.groups[g].kind == Kind::Track || f.content != Content::All {
+            if let Some(yy) = year_map.get_mut(&y) {
+                yy.new_groups += 1;
+            }
         }
     }
     s.distinct_albums = s.albums.iter().filter(|a| a.records > 0).count() as u32;
@@ -636,8 +653,10 @@ pub fn compute(ds: &Dataset, f: &Filter) -> Stats {
         }
     }
     for ((y, i), ms) in &year_item {
-        if let Some(yy) = year_map.get_mut(y) {
-            bump(&mut yy.top_item, *i, *ms);
+        if ds.items[*i as usize].kind == Kind::Track || f.content != Content::All {
+            if let Some(yy) = year_map.get_mut(y) {
+                bump(&mut yy.top_item, *i, *ms);
+            }
         }
     }
     for ((y, a), ms) in &year_album {

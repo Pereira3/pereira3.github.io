@@ -6,10 +6,10 @@ import { ARCHIVE_CATEGORY_IDS } from "./archiveCategories.ts";
 import type { ArchiveCategoryId } from "./archiveCategories.ts";
 
 // Where the project shows. Exactly one per repo.
-// "ongoing"    -> under "Ongoing projects", with its own page
-// "archived"   -> under "Archived projects", on its category's page; also needs one of
+// "ongoing"    -> on the Projects page, with its own page
+// "archived"   -> on the Archive page, on its category's page; also needs one of
 //                 the category topics ("university" or "personal", see archiveCategories.ts)
-// "integrated" -> under "Integrated projects": runs inside this site, so its code must be
+// "integrated" -> on the Apps page: runs inside this site, so its code must be
 //                 in src/projects/registry.ts under the repo's name in lowercase
 export const STATUS_TOPICS = ["ongoing", "archived", "integrated"] as const;
 type Status = (typeof STATUS_TOPICS)[number];

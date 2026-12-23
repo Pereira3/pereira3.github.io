@@ -29,6 +29,15 @@ const waiting = new Map<number, Waiting>();
 // What a call still waiting for its answer is rejected with when the export is closed
 // under it (see clearExport). The visitor asked for that, or left the page, so it's
 // nothing to show them: callers tell it apart from a real failure and stay silent.
+// The engine crashed while answering (out of memory, usually). The export it held is
+// gone with it, so asking again can't work: only opening the export again can.
+export class EngineCrashed extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = "EngineCrashed";
+	}
+}
+
 export class ExportClosed extends Error {
 	constructor() {
 		super("The export was closed.");
@@ -38,6 +47,10 @@ export class ExportClosed extends Error {
 
 // Stops the worker, which frees the export and everything computed from it, and fails
 // whatever was still waiting for an answer.
+// What the engine said when it crashed, until another export is opened or this one
+// is closed.
+let crashed: string | null = null;
+
 function stop(reason: Error) {
 	worker?.terminate();
 	worker = null;
@@ -58,9 +71,17 @@ function start(): Worker {
 			request.resolve(reply.result);
 			return;
 		}
-		request.reject(new Error(reply.error));
-		// The engine can't be used after a crash; the next call starts a new one.
-		if (reply.fatal) stop(new Error("The export was closed."));
+		request.reject(
+			reply.fatal
+				? new EngineCrashed(reply.error)
+				: new Error(reply.error),
+		);
+		// The engine can't be used after a crash, and the export went with it: until
+		// another is opened, reports are answered with the crash (see getReport).
+		if (reply.fatal) {
+			crashed = reply.error;
+			stop(new EngineCrashed(reply.error));
+		}
 	});
 	// The worker itself failed to load or run (a missing file, a browser without
 	// WebAssembly).
@@ -95,6 +116,7 @@ function call<Result>(request: Call, transfer: Transferable[] = []) {
 // empty afterwards. Opening another export replaces the first.
 // Rejects with an Error whose message can be shown as it is.
 export function loadExport(bytes: ArrayBuffer): Promise<Summary> {
+	crashed = null;
 	return call<Summary>({ type: "load", bytes }, [bytes]);
 }
 
@@ -104,6 +126,7 @@ export function loadExport(bytes: ArrayBuffer): Promise<Summary> {
 // streaming history, playlists and library), one at a time. No other file is read.
 // Opening another export replaces the first. Rejects like loadExport.
 export function loadExportFolder(files: ExportFile[]): Promise<Summary> {
+	crashed = null;
 	return call<Summary>({ type: "loadFolder", files });
 }
 
@@ -111,6 +134,7 @@ export function loadExportFolder(files: ExportFile[]): Promise<Summary> {
 // period, content and time zone (a search, a click on an artist) is quick: the engine
 // keeps the last filter's numbers.
 export function getReport(filter: ReportFilter): Promise<Report> {
+	if (crashed !== null) return Promise.reject(new EngineCrashed(crashed));
 	return call<Report>({ type: "report", filter });
 }
 
@@ -121,6 +145,7 @@ export function getReport(filter: ReportFilter): Promise<Report> {
 // be stopped along with it. The next call starts a new worker.
 // Calls still waiting are rejected with ExportClosed.
 export function clearExport(): void {
+	crashed = null;
 	stop(new ExportClosed());
 }
 

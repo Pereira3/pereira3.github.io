@@ -92,8 +92,9 @@ pub fn extended_json(seed: u64, n: usize, start: i64) -> String {
         } else {
             let _ = write!(
                 out,
-                r#""master_metadata_track_name":"Song {artist}-{track}","master_metadata_album_artist_name":"Artist {artist:02}","master_metadata_album_album_name":"Album {artist}-{}","spotify_track_uri":"spotify:track:fake{artist:02}{track:02}","episode_name":null,"episode_show_name":null,"spotify_episode_uri":null,"#,
-                track / 4
+                r#""master_metadata_track_name":"Song {artist}-{track}","master_metadata_album_artist_name":"Artist {artist:02}","master_metadata_album_album_name":"Album {artist}-{}","spotify_track_uri":"spotify:track:{:0<22}","episode_name":null,"episode_show_name":null,"spotify_episode_uri":null,"#,
+                track / 4,
+                format!("fake{artist:02}{track:02}")
             );
         }
         let _ = write!(

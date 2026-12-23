@@ -16,7 +16,7 @@ import { projectIcon } from "@/data/projectIcons";
 
 // The sections' addresses: no project can be given one (see TAKEN in catalog.ts, which
 // has its own copy because this file is built from the catalog).
-export type SectionId = "apps" | "projects" | "archive";
+type SectionId = "apps" | "projects" | "archive";
 
 // The first three are fixed: Sidebar.tsx and SiteSearch.tsx name them in this order.
 
@@ -30,7 +30,7 @@ export type Section = {
 };
 
 // "1 Project", "5 Projects"
-export function countOf(items: unknown[], one: string, many: string): string {
+function countOf(items: unknown[], one: string, many: string): string {
 	return items.length === 1 ? `1 ${one}` : `${items.length} ${many}`;
 }
 

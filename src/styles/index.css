@@ -41,7 +41,6 @@
 	--sidebar-text-muted: var(--text-muted);
 	--sidebar-text-strong: var(--text);
 	--sidebar-hover: var(--surface-hover);
-	--sidebar-rule: var(--rule);
 	--sidebar-border: var(--rule);
 	--sidebar-accent: var(--accent);
 	--sidebar-shadow: light-dark(rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.3));

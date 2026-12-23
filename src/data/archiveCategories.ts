@@ -1,6 +1,6 @@
-// The groups shown under "Archived projects". A repo goes in one with the topic
+// The groups shown on the Archive page. A repo goes in one with the topic
 // "archived" plus the category's id as a topic, e.g. "archived" and "university".
-// A category only appears in the sidebar once at least one project belongs to it.
+// A category only appears there once at least one project belongs to it.
 // To add one: add its id here, then its entry below and its icon in categoryIcons.ts.
 export const ARCHIVE_CATEGORY_IDS = ["university", "personal"] as const;
 export type ArchiveCategoryId = (typeof ARCHIVE_CATEGORY_IDS)[number];

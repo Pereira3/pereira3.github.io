@@ -176,7 +176,7 @@ export function Sidebar() {
 					{bar.filter((id) => !atTheEnd(id)).map(placed)}
 				</ul>
 
-				<ul className={`${styles.list} ${styles.end}`}>
+				<ul className={styles.list}>
 					{bar.filter(atTheEnd).map(placed)}
 					{/* Hidden when it holds nothing. */}
 					<li className={styles.more} hidden={!hasMore}>

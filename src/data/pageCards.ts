@@ -102,11 +102,16 @@ function projectCard(project: Project, fallback: "integrated" | "ongoing") {
 	};
 }
 
+// What the site is, for the home page's card: the same words as index.html.
+const SITE_DESCRIPTION =
+	"Personal website with my current projects and archived work.";
+
 export function pageCards(): PageCard[] {
 	return [
 		{
 			path: "/",
 			title: pageTitle(),
+			description: SITE_DESCRIPTION,
 			image: SITE_ICON,
 		},
 		{
@@ -124,6 +129,8 @@ export function pageCards(): PageCard[] {
 		{
 			path: "/account",
 			title: pageTitle("Account"),
+			description:
+				"Sign in to keep your Are You Human? scores on the leaderboard.",
 			image: icon(pageIcons.account),
 		},
 		...sections.map((section) => ({

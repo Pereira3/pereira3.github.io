@@ -6,7 +6,7 @@
 //! conventions are the same: a "play" is a stream of at least 30 seconds, and
 //! days are local.
 //!
-//! The plays come in the order of their time, so this pass keeps no table
+//! The plays are read in the order they began, so this pass keeps no table
 //! that grows with them: a day, a month or a year is settled when the next
 //! one begins, and what is remembered is a few numbers per artist and track.
 
@@ -41,7 +41,7 @@ pub struct Gap {
 #[derive(Default)]
 pub struct Extras {
     /// One entry per month of [`Stats::months`]. Time on tracks in the very
-    /// month they were first heard.
+    /// month they were first heard (ever, not only in the period).
     pub month_new_ms: Vec<u64>,
     /// Time on named tracks, what `month_new_ms` is a share of.
     pub month_named_ms: Vec<u64>,
@@ -174,6 +174,12 @@ fn trim_artist_days(days: &mut Vec<(u32, i32, u64)>) {
     days.truncate(TOP_RECORDS);
 }
 
+/// The most plays in a row first, then the earlier day.
+fn trim_loops(loops: &mut Vec<(u32, u32, i32)>) {
+    loops.sort_by(|a, b| b.1.cmp(&a.1).then(a.2.cmp(&b.2)).then(a.0.cmp(&b.0)));
+    loops.truncate(TOP_RECORDS);
+}
+
 /// The tables of the day, the month and the year being read.
 struct Open {
     day: i32,
@@ -293,10 +299,22 @@ pub fn compute(ds: &Dataset, f: &Filter, s: &Stats) -> Extras {
     let end_loop = |l: Option<(u32, u32, i32)>, loops: &mut Vec<(u32, u32, i32)>| {
         if let Some(l) = l.filter(|l| l.1 >= LOOP_PLAYS) {
             loops.push(l);
+            if loops.len() > 8 * TOP_RECORDS {
+                trim_loops(loops);
+            }
         }
     };
 
-    for p in &ds.plays {
+    // Days come from when a stream began, and the plays are kept in the order
+    // they ended: where the two differ (streams that overlap, or the times of
+    // the account data, which have no seconds), they are read by their beginning.
+    let by_start: Option<Vec<u32>> = (!ds.plays.windows(2).all(|w| w[0].start() <= w[1].start())).then(|| {
+        let mut order: Vec<u32> = (0..ds.plays.len() as u32).collect();
+        order.sort_by_key(|i| ds.plays[*i as usize].start());
+        order
+    });
+    for n in 0..ds.plays.len() {
+        let p = &ds.plays[by_start.as_ref().map_or(n, |o| o[n] as usize)];
         if !keeps(p, f) {
             continue;
         }
@@ -343,7 +361,7 @@ pub fn compute(ds: &Dataset, f: &Filter, s: &Stats) -> Extras {
         if x.longest_stream.is_none_or(|(_, best, _)| p.ms > best) {
             x.longest_stream = Some((item, p.ms, day));
         }
-        if s.items[item as usize].first != i32::MAX && month_of(s.items[item as usize].first) == month {
+        if !s.item_before[item as usize] && s.items[item as usize].first != i32::MAX && month_of(s.items[item as usize].first) == month {
             if let Some(slot) = x.month_new_ms.get_mut((month - month0) as usize) {
                 *slot += ms;
             }
@@ -352,9 +370,9 @@ pub fn compute(ds: &Dataset, f: &Filter, s: &Stats) -> Extras {
             *slot += ms;
         }
 
-        // The plays are in the order of their time, and so are their days,
-        // but for the hour repeated when clocks go back across midnight:
-        // those streams count on the later day here.
+        // Read by their beginning, the plays' days never go back, but for
+        // the hour repeated when clocks go back across midnight: those
+        // streams count on the later day here.
         let today = day.max(open.day);
         if today != open.day {
             let this_month = if today == day { month } else { month_of(today) };
@@ -432,8 +450,7 @@ pub fn compute(ds: &Dataset, f: &Filter, s: &Stats) -> Extras {
         }
     }
     end_loop(on_loop.take(), &mut x.loops);
-    x.loops.sort_by(|a, b| b.1.cmp(&a.1).then(a.2.cmp(&b.2)).then(a.0.cmp(&b.0)));
-    x.loops.truncate(TOP_RECORDS);
+    trim_loops(&mut x.loops);
 
     if open.day != i32::MIN {
         open.close_day(&mut x);

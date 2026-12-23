@@ -34,8 +34,8 @@ const COUNTED = [
 ];
 
 const READ = [
-	"Read: time, duration, track, artist, album, podcast and audiobook names, country code, device type, start and end reason, shuffle, skip, offline and private-session flags; playlists and saved library.",
-	"Skipped while reading and never kept: IP address, user name, user agent, Spotify URIs, offline timestamp.",
+	"Read: time, duration, track, artist, album, podcast and audiobook names, each track's Spotify id (for the links in Make a playlist), country code, device type, start and end reason, shuffle, skip, offline and private-session flags; playlists and saved library.",
+	"Skipped while reading and never kept: IP address, user name, user agent, the Spotify addresses of episodes, audiobooks and playlists, offline timestamp.",
 	"Never opened: every file marked “ignored” below.",
 	"Nothing was uploaded or saved: your export is only in this page's memory, and is gone when you close it or leave.",
 ];
@@ -78,6 +78,16 @@ export function DataView({ data }: ViewProps<"data">) {
 						label: "Unreadable records",
 						value: num(data.badRecords),
 					},
+					// Only an export far larger than any real one reaches this.
+					...(data.overLimit > 0
+						? [
+								{
+									label: "Streams left out",
+									value: num(data.overLimit),
+									detail: "past the 5,000,000 this page keeps",
+								},
+							]
+						: []),
 					{
 						label: "Zero-length streams",
 						value: num(data.zeroMs),
