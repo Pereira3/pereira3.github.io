@@ -1,29 +1,40 @@
 import { useEffect, useId, useRef } from "react";
+import type { ReactNode } from "react";
 import { Check, Moon, Settings, Sun } from "lucide-react";
 import { palettes } from "@/data/palettes";
 import { choosePalette, usePalette } from "@/utils/palette";
+import {
+	MENU_CHOICES,
+	isRail,
+	placeMenuEntry,
+	useMenuBar,
+} from "@/utils/menuChoice";
 import { setTheme, useTheme } from "@/utils/theme";
 import styles from "@/components/SettingsMenu/SettingsMenu.module.css";
 
 const MENU_GAP = 8; // space between the button and the menu, in pixels
 
 type SettingsMenuProps = {
-	className?: string; // the button's look, shared with the sidebar's other buttons
+	className?: string; // the button's look, shared with the menu's other entries
+	children?: ReactNode; // the button's name, shown after its icon
 };
 
-// A settings button that opens a small menu: light or dark mode and the color theme.
+// A settings button that opens a small menu: light or dark mode, the color theme, and
+// which entries the site's menu keeps in its bar (the others are under "More").
 // Picking a theme applies it at once and keeps the menu open, to compare;
 // clicking outside or Escape closes it. The menu is a native popover, so it sits above
-// everything, even the collapsed sidebar, and the browser handles closing it.
-export function SettingsMenu({ className }: SettingsMenuProps) {
+// everything and the browser handles closing it.
+export function SettingsMenu({ className, children }: SettingsMenuProps) {
 	const theme = useTheme();
 	const palette = usePalette();
+	const bar = useMenuBar();
 	const menuId = useId();
 	const buttonRef = useRef<HTMLButtonElement>(null);
 	const menuRef = useRef<HTMLDivElement>(null);
 
-	// Opens the menu just above the button, kept inside the window, and moves focus to the
-	// current theme so the arrow keys work straight away.
+	// Opens the menu beside the button, kept inside the window: to its right in the rail
+	// of a wide screen, just above it in a phone's panel. Then moves focus to the current
+	// theme so the arrow keys work straight away.
 	useEffect(() => {
 		const menu = menuRef.current;
 		if (!menu) return;
@@ -32,12 +43,19 @@ export function SettingsMenu({ className }: SettingsMenuProps) {
 			if (event.newState !== "open" || !button) return;
 			const rect = button.getBoundingClientRect();
 			const width = menu.offsetWidth || 216;
+			const rail = isRail();
 			const left = Math.min(
-				rect.left,
+				// Past the rail's own edge, which is a little beyond the button's.
+				rail ? rect.right + 2 * MENU_GAP : rect.left,
 				window.innerWidth - width - MENU_GAP,
 			);
 			menu.style.left = `${Math.max(MENU_GAP, left)}px`;
-			menu.style.bottom = `${window.innerHeight - rect.top + MENU_GAP}px`;
+			const bottom = rail
+				? Math.max(MENU_GAP, window.innerHeight - rect.bottom)
+				: window.innerHeight - rect.top + MENU_GAP;
+			menu.style.bottom = `${bottom}px`;
+			// No taller than the room above it: a short window scrolls the menu.
+			menu.style.maxHeight = `${window.innerHeight - bottom - MENU_GAP}px`;
 		};
 		const onToggle = (event: ToggleEvent) => {
 			if (event.newState !== "open") return;
@@ -58,10 +76,12 @@ export function SettingsMenu({ className }: SettingsMenuProps) {
 				type="button"
 				className={className}
 				popoverTarget={menuId}
-				aria-label="Settings"
-				title="Settings"
+				// Named by its text when it has one.
+				aria-label={children ? undefined : "Settings"}
+				title={children ? undefined : "Settings"}
 			>
 				<Settings size={20} aria-hidden="true" />
+				{children}
 			</button>
 
 			<div
@@ -121,6 +141,34 @@ export function SettingsMenu({ className }: SettingsMenuProps) {
 							)}
 						</label>
 					))}
+				</fieldset>
+
+				<fieldset className={styles.fieldset}>
+					<legend className={styles.legend}>Keep in the bar</legend>
+					{MENU_CHOICES.map(({ id, label }) => {
+						const shown = bar.includes(id);
+						return (
+							<label key={id} className={styles.option}>
+								<input
+									className="visually-hidden"
+									type="checkbox"
+									checked={shown}
+									onChange={(event) =>
+										placeMenuEntry(id, event.target.checked)
+									}
+								/>
+								{/* The box, drawn here: the real one is hidden. */}
+								<span
+									className={styles.tick}
+									aria-hidden="true"
+								>
+									{shown && <Check size={14} />}
+								</span>
+								<span className={styles.name}>{label}</span>
+							</label>
+						);
+					})}
+					<p className={styles.hint}>The others are under More.</p>
 				</fieldset>
 			</div>
 		</>

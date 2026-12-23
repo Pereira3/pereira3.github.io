@@ -2,3 +2,6 @@
 package-lock.json
 # The notes' blank lines are part of their layout: extra ones add space (see Markdown.tsx).
 src/notes
+# The Spotify stats app's Rust build output (its own .gitignore lists it, but Prettier
+# reads only the root one).
+spotify-stats/target

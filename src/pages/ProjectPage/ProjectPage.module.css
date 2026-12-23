@@ -6,12 +6,11 @@
 	gap: 0.5rem 1rem;
 }
 
-/* A side remark under the description, such as a privacy note. */
-.note {
-	margin-top: 0.75rem;
-	font-size: 0.9375rem;
-	font-style: italic;
-	color: var(--text-muted);
+/* Where the "?" remark opens from (see Hint): under the description, or under the
+   title's row on a page with no description. */
+.lead,
+.header {
+	position: relative;
 }
 
 /* The project's technologies, as a row of tags under the description. */

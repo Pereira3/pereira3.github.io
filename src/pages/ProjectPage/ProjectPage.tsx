@@ -3,6 +3,7 @@ import { FaGithub } from "react-icons/fa6";
 import type { Project } from "@/data/catalog";
 import { repoCommits, siteCommits } from "@/data/commits";
 import { integratedProjects } from "@/projects/registry";
+import { Hint } from "@/components/Hint/Hint";
 import { CommitHistory } from "@/components/CommitHistory/CommitHistory";
 import { Loading } from "@/components/Loading/Loading";
 import { MadeWithAiBadge } from "@/components/MadeWithAiBadge/MadeWithAiBadge";
@@ -10,6 +11,10 @@ import { Tag } from "@/components/Tag/Tag";
 import { pageTitle } from "@/utils/pageTitle";
 import page from "@/styles/Page.module.css";
 import styles from "@/pages/ProjectPage/ProjectPage.module.css";
+
+// What the "?" that opens a project's note is called, for screen readers. The notes
+// are about privacy: what the page does with the visitor's data.
+const NOTE_LABEL = "About your data on this page";
 
 // The page of an integrated or ongoing project: its title, description and technologies,
 // then the project itself when it runs inside the site, the project's latest commits,
@@ -31,11 +36,19 @@ export function ProjectPage({ project }: { project: Project }) {
 			<div className={styles.header}>
 				<h1 className={page.title}>{project.title}</h1>
 				{project.madeWithAi && <MadeWithAiBadge />}
+				{/* With no description to end with the "?", it sits beside the title. */}
+				{project.note && !project.description && (
+					<Hint label={NOTE_LABEL}>{project.note}</Hint>
+				)}
 			</div>
 			{project.description && (
-				<p className={page.lead}>{project.description}</p>
+				<p className={`${page.lead} ${styles.lead}`}>
+					{project.description}
+					{project.note && (
+						<Hint label={NOTE_LABEL}>{project.note}</Hint>
+					)}
+				</p>
 			)}
-			{project.note && <p className={styles.note}>{project.note}</p>}
 
 			{project.tags.length > 0 && (
 				<ul className={styles.tags} aria-label="Built with">

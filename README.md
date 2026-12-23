@@ -6,18 +6,24 @@ things I build, from current experiments to finished personal and university wor
 ## About the site
 
 - **Home**: who I am, my professional experience, and a quick way into each kind of project.
-- **Personal Notes**: personal notes, knowledge and some IT know-how.
-- **Integrated projects**: projects that run right in the browser, like _Are You Human?_.
-- **Ongoing projects**: what I'm working on now, each with its latest changes.
-- **Archived projects**: finished personal and university work.
-- **Account**: the account for _Are You Human?_'s leaderboard, under the person button at the
-  bottom of the sidebar.
+- **Notes**: personal notes, knowledge and some IT know-how.
+- **Apps**: projects that run right in the browser: _Are You Human?_, _News_ and
+  _Spotify Stats_.
+- **Projects**: what I'm working on now, each with its latest changes.
+- **Archive**: finished personal and university work.
+- **Account**: the account for _Are You Human?_'s leaderboard.
 
-The settings button at the bottom of the sidebar switches between light and dark mode and
-picks a color theme. Each section of the sidebar folds away by clicking its title.
+The menu is a slim rail down the left side, and a bar along the bottom on a phone. It
+holds Home, the entries you keep in it (Notes, Apps, Projects, Archive and Search, to
+start with), _More_ and Settings; the others are under _More_ (Account, to start with),
+and on a phone Settings is there too. If a window is too small for the names, the bar
+shows icons alone. Apps, Projects and
+Archive each open a page of tiles, one per project. **Search** (or Ctrl+K) opens a box to
+type the name of any page, project or note and jump to it. **Settings** switches between
+light and dark mode, picks a color theme, and chooses which entries stay in the bar.
 
 **Privacy**: there are no cookies, analytics or trackers. The only things saved are your
-theme, color theme and sidebar choices, in your own browser, plus a note that the welcome
+theme, color theme and which entries the menu keeps in its bar, in your own browser, plus a note that the welcome
 already played, forgotten when you close the tab. The one exception is _Are You
 Human?_'s leaderboard, stored with [Supabase](https://supabase.com):
 
@@ -36,6 +42,9 @@ Human?_'s leaderboard, stored with [Supabase](https://supabase.com):
 _News_ shows headlines from the public news feeds of The New York Times, The Next Web and IGN. Your
 browser asks each outlet you tick for them directly, so that outlet sees the request. The
 sources you tick are saved only in your browser.
+
+_Spotify Stats_ reads your Spotify data export (the zip, or the folder it unpacks to) in
+your browser's memory, on your device. It is never uploaded or saved, and closing or reloading the page clears it.
 
 Nothing else you do on the site is sent anywhere.
 
@@ -88,21 +97,21 @@ Every project comes from its repo on GitHub. On the repo's page, click ⚙ next 
 - **Description**: the text shown on the project's card and page.
 - **Topics**: what the site shows and where:
 
-| Topic                                   | What it does                                                                                 |
-| --------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `portfolio`                             | Puts the repo on the site. Required.                                                         |
-| `ongoing`                               | Shows it under **Ongoing projects**, with its own page listing its latest commits.           |
-| `archived` + `university` or `personal` | Shows it under **Archived projects**, in that category.                                      |
-| `integrated`                            | Shows it under **Integrated projects**. Its code must also be in `src/projects/registry.ts`. |
-| `made-with-ai`                          | Adds the **Made with AI** label. Optional.                                                   |
-| any other topic                         | A technology label (see the list below).                                                     |
+| Topic                                   | What it does                                                                  |
+| --------------------------------------- | ----------------------------------------------------------------------------- |
+| `portfolio`                             | Puts the repo on the site. Required.                                          |
+| `ongoing`                               | Shows it under **Projects**, with its own page listing its latest commits.    |
+| `archived` + `university` or `personal` | Shows it under **Archive**, in that category.                                 |
+| `integrated`                            | Shows it under **Apps**. Its code must also be in `src/projects/registry.ts`. |
+| `made-with-ai`                          | Adds the **Made with AI** label. Optional.                                    |
+| any other topic                         | A technology label (see the list below).                                      |
 
 Use exactly one of `ongoing`, `archived` or `integrated`. Projects are sorted by their
 last push, newest first, to the minute, then by name; the year shown is that push's year. Only public repos in your account are read (forks included).
 
 An integrated or ongoing project's page is at `/<repo name>` in lowercase, like
 `/locruss`, and an archive category's at `/university` or `/personal`. A repo whose name
-the site already uses (`notes`, `account`, `university`, `personal`, `assets`, `cards`,
+the site already uses (`notes`, `account`, `apps`, `projects`, `archive`, `university`, `personal`, `assets`, `cards`,
 `index`, `404`, or another project's) gets `-project` added instead, so a new repo never
 breaks a page. Renamed addresses, like `/personal-website` for this site's repo, are in
 `SLUG_RENAMES` in [src/data/catalog.ts](src/data/catalog.ts).
@@ -125,11 +134,35 @@ shows as "EP Management"). A project with no entry simply has no **Show details*
 #### Integrated projects
 
 They run inside this site, so their code lives in `src/projects` and they're listed in
-[src/projects/registry.ts](src/projects/registry.ts). Are You Human has no repo of its own,
-so its title, note and **Made with AI** label are written there too. Their code, like the
+[src/projects/registry.ts](src/projects/registry.ts). Are You Human, News and Spotify Stats
+have no repo of their own, so their title, note and **Made with AI** label are written
+there too. Their code, like the
 Notes and Account pages', downloads separately, to keep the first load small, and is
 fetched as soon as the browser is idle, so opening them doesn't wait (see
 [src/utils/lazyNamed.ts](src/utils/lazyNamed.ts)).
+
+#### Spotify Stats
+
+Opens a Spotify data export (account data or extended streaming history), as the zip
+Spotify sends or as the folder it unpacks to, and shows its statistics: hours, artists, tracks, habits, skips, devices, countries and more.
+The page is in [src/projects/SpotifyStats](src/projects/SpotifyStats); the numbers come
+from an engine written in Rust, in [spotify-stats](spotify-stats), compiled to WebAssembly
+and run in a worker. The built engine isn't kept in git, so build it before running or
+building the site (it needs Rust; the script says what's missing):
+
+```bash
+npm run build:engine   # once, and again after changing spotify-stats/
+npm run dev            # or: npm run build
+```
+
+Privacy: the export never leaves the visitor's device. It is read in the page's
+memory by the engine, which can't reach the network; nothing is uploaded or
+saved in the browser, and closing the export or the page forgets it. IP addresses, the
+user name and browser details are skipped while reading, files such as search history and
+payments are never opened (in a folder, the page reads only the files the engine asks
+for by name), and text from the export is only ever shown as plain text.
+Test only with fake exports from `spotify-stats/crates/fixtures`, never a real one (see
+[spotify-stats/CLAUDE.md](spotify-stats/CLAUDE.md)).
 
 #### Technology labels
 
@@ -172,7 +205,7 @@ their own, use a soft violet.
 ### Link previews
 
 A link to the site pasted in Discord, WhatsApp, Slack and the like shows a card with the
-page's title, the text under its title and its sidebar icon, drawn like an app icon. A
+page's title, the text under its title and its menu icon, drawn like an app icon. A
 note's card has the note's title and first paragraph. The cards are listed in
 [src/data/pageCards.ts](src/data/pageCards.ts), which says how to give a project its own
 picture or text. New projects and notes get a card on their own. When the site is built, it writes a

@@ -13,16 +13,34 @@ type IntegratedProject = {
 	// and everything else comes from GitHub.
 	title?: string;
 	description?: string;
+	// What its tile in Apps says: a line or two, shorter than the description.
+	summary?: string;
 	technologies?: string[]; // written like GitHub topics, e.g. "react" (see topicLabels.ts)
 	madeWithAi?: boolean;
-	// A side remark in small italics on the project's page, such as a privacy note.
+	// A side remark on the project's page, such as a privacy note. It shows while the
+	// "?" after the description (or beside the title, with none) is hovered, focused or tapped (see Hint).
 	note?: string;
 };
 
 export const integratedProjects: Record<string, IntegratedProject> = {
+	"spotify-stats": {
+		// Its engine (WebAssembly, built from spotify-stats/) downloads only once an
+		// export is picked: see src/projects/SpotifyStats/engine.ts.
+		component: lazyNamed(
+			() => import("@/projects/SpotifyStats/SpotifyStats"),
+			"SpotifyStats",
+		),
+		title: "Spotify Stats",
+		summary: "See what your Spotify data export says about your listening.",
+		description:
+			"See everything your Spotify data export says about your listening: hours, artists, tracks, habits by hour and season, skips, devices, countries and more.",
+		madeWithAi: true,
+		note: "Your export stays on your device: this page reads it in your browser's memory and never uploads or saves it; closing or reloading the page clears it. While reading, IP addresses, your user name and your browser details are skipped and never kept or shown. Search history, account details and payments are never opened; the Your data view lists the names of the files in your export, never their contents. Nothing from the export is run, and its text is shown as plain text.",
+	},
 	news: {
 		component: lazyNamed(() => import("@/projects/News/News"), "News"),
 		title: "News",
+		summary: "Today's headlines in one place, from the sources you tick.",
 		description:
 			"Today's headlines in one place, from the sources you tick. Each one opens the full article on the outlet's site.",
 		madeWithAi: true,
@@ -34,6 +52,8 @@ export const integratedProjects: Record<string, IntegratedProject> = {
 			"AreYouHuman",
 		),
 		title: "Are You Human?",
+		summary:
+			"Prove you're human in a run of quick checks against the clock.",
 		madeWithAi: true,
 		note: "Nothing you do while playing is collected. The questions use only what your browser already tells every website, like its language, clock and system, and forget it straight away. The leaderboard is the one exception: starting and finishing a run sends just those two moments to Supabase, with nothing about you, so saved times can't be faked, and opening it, or copying your result, asks it for the lists or for where your run places. Only if you choose to save a score are your username, password (stored scrambled, unreadable even to me) and results kept. You can delete your account and scores at any time.",
 	},

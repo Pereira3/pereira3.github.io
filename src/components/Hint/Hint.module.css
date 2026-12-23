@@ -1,0 +1,57 @@
+.hint {
+	white-space: normal;
+}
+
+.button {
+	display: inline-flex;
+	vertical-align: -0.125em;
+	margin-left: 0.25rem;
+	padding: 0.125rem;
+	border: 0;
+	border-radius: 50%;
+	background: none;
+	font: inherit;
+	color: var(--text-muted);
+	cursor: help;
+}
+
+.button:hover,
+.button:focus-visible {
+	color: var(--accent);
+}
+
+/* Under the paragraph, over what follows it. The top padding is see-through and
+   bridges the gap, so moving the pointer from the "?" onto the remark keeps it open. */
+.remark,
+.remarkHidden {
+	position: absolute;
+	top: 100%;
+	left: 0;
+	z-index: 5;
+	width: min(36rem, 100%);
+	padding-top: 0.375rem;
+	font-size: 0.9375rem;
+	font-style: normal;
+	color: var(--text);
+}
+
+.remark::before {
+	content: "";
+	position: absolute;
+	inset: 0.375rem 0 0;
+	z-index: -1;
+	border: 1px solid var(--rule);
+	border-radius: 0.5rem;
+	background: var(--surface);
+	box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.18);
+}
+
+.remark {
+	padding: 1.125rem 0.875rem 0.75rem;
+}
+
+/* Kept on the page so screen readers can still read it as the button's description. */
+.remarkHidden {
+	visibility: hidden;
+	pointer-events: none;
+}

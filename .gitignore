@@ -12,6 +12,23 @@ dist
 dist-ssr
 *.local
 
+# The Spotify Stats engine, built from spotify-stats/ by `npm run build:engine`.
+src/projects/SpotifyStats/engine/
+
+# A Spotify data export must never be in this repository, which is public (see
+# spotify-stats/CLAUDE.md). Exports are kept outside it; these lines are only a
+# safeguard, and apply in every folder: the usual names of an export and of the files
+# inside it, and any zip at all (none belongs here; fake exports for trying the page
+# are written outside the repository too).
+*.zip
+Spotify Extended Streaming History/
+Spotify Account Data/
+MyData/
+my_spotify_data*/
+Streaming_History_*.json
+StreamingHistory*.json
+endsong*.json
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

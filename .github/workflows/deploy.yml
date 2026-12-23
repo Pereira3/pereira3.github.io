@@ -41,6 +41,34 @@ jobs:
           cache: npm
 
       - run: npm ci
+
+      # Spotify Stats' engine is Rust compiled to WebAssembly (see spotify-stats/ and
+      # scripts/buildEngine.mjs). It isn't kept in the repo, so it's built here from the
+      # source, with exact versions: this Rust release, the crates in Cargo.lock, and the
+      # wasm-bindgen tool in the same version as Cargo.lock's wasm-bindgen.
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12-23
+        with:
+          toolchain: 1.100.1
+          targets: wasm32-unknown-unknown
+          components: clippy
+      # Keeps the compiled crates and the wasm-bindgen tool between runs, so only the
+      # first build is slow.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: spotify-stats
+      # The engine's own checks, on generated fake exports only.
+      - run: cargo test --locked --workspace
+        working-directory: spotify-stats
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+        working-directory: spotify-stats
+      - name: Install wasm-bindgen
+        run: |
+          version=$(grep -A1 'name = "wasm-bindgen"' spotify-stats/Cargo.lock | grep -oP 'version = "\K[^"]+')
+          if ! wasm-bindgen --version 2>/dev/null | grep -q " $version\$"; then
+            cargo install wasm-bindgen-cli --version "$version" --locked
+          fi
+      - run: npm run build:engine
+
       # Same checks as the git hooks, again here so nothing unchecked reaches the live site.
       - run: npm run lint
       - run: npm run format:check

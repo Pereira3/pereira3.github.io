@@ -164,9 +164,11 @@ async function githubAvatar(): Promise<Avatar | null> {
 // Styles allow inline values, which React uses for things like the car's position.
 // Added to the built page only: the dev server needs inline scripts of its own.
 // GitHub Pages can't send headers, so this is a <meta> tag.
+// 'wasm-unsafe-eval' lets the page start WebAssembly (the Spotify Stats engine, a file
+// of this site). Despite the name, it doesn't allow eval or any other code from text.
 const SECURITY_POLICY = [
 	"default-src 'self'",
-	"script-src 'self'",
+	"script-src 'self' 'wasm-unsafe-eval'",
 	"style-src 'self' 'unsafe-inline'",
 	"img-src 'self' data:",
 	"font-src 'self'",

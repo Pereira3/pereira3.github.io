@@ -1,0 +1,358 @@
+//! End-to-end loading of generated fake exports. No real data is used here.
+
+use std::path::PathBuf;
+
+use spotify_stats_core::archive::Limits;
+use spotify_stats_core::load::{load_bytes_with_limits, load_with_limits, LoadError};
+use spotify_stats_core::stats::{self, Content, Filter};
+use spotify_stats_core::{flag, load_path, FileStatus};
+use spotify_stats_fixtures as fx;
+
+fn tmp(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("spotify-stats-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir.join(name)
+}
+
+fn load(files: &[(String, Vec<u8>)], name: &str) -> Result<spotify_stats_core::Dataset, LoadError> {
+    let p = tmp(name);
+    fx::write_zip(&p, files).unwrap();
+    let r = load_path(&p, &mut |_| {});
+    let _ = std::fs::remove_file(&p);
+    r
+}
+
+fn whole(ds: &spotify_stats_core::Dataset) -> Filter {
+    let tz = chrono_tz::UTC;
+    let (a, b) = stats::day_range(ds, tz);
+    Filter { tz, from_day: a, to_day: b, content: Content::All, include_private: true }
+}
+
+#[test]
+fn extended_export() {
+    let ds = load(&fx::export_files(true, false, 800), "ext.zip").unwrap();
+    assert!(ds.has_extended && !ds.has_account);
+    assert_eq!(ds.plays.len(), 1605);
+    assert!(ds.plays.windows(2).all(|w| w[0].ts <= w[1].ts));
+    assert!(ds.report.files.iter().any(|f| f.name.ends_with(".pdf") && matches!(f.status, FileStatus::Ignored(_))));
+
+    let s = stats::compute(&ds, &whole(&ds));
+    assert_eq!(s.total.records, 1605);
+    assert_eq!(s.total.ms, ds.plays.iter().map(|p| p.ms as u64).sum::<u64>());
+    assert_eq!(s.daily_ms.iter().sum::<u64>(), s.total.ms);
+    assert_eq!(s.hour_weekday.iter().flatten().sum::<u64>(), s.total.ms);
+    assert_eq!(s.years.iter().map(|y| y.all.ms).sum::<u64>(), s.total.ms);
+    assert_eq!(s.months.iter().map(|m| m.all.records).sum::<u32>(), 1605);
+    assert_eq!(s.families.iter().map(|f| f.records).sum::<u32>(), 1605);
+    assert_eq!(s.video.records, 5);
+    assert!(s.total.skips > 0 && s.total.skips < s.total.records);
+    assert!(s.sessions.count > 1);
+    assert!(s.distinct_artists > 10 && s.distinct_shows > 0);
+    assert_eq!(s.countries.len(), 2);
+
+    // Filters narrow the result.
+    let mut f = whole(&ds);
+    f.content = Content::Podcasts;
+    let pod = stats::compute(&ds, &f);
+    assert_eq!(pod.total.records, s.podcasts.records);
+    f.content = Content::All;
+    f.include_private = false;
+    let np = stats::compute(&ds, &f);
+    assert_eq!(np.total.records, s.total.records - s.private.records);
+    f.to_day = f.from_day - 1;
+    assert!(stats::compute(&ds, &f).empty);
+}
+
+#[test]
+fn account_export_with_library() {
+    let ds = load(&fx::export_files(false, true, 300), "acc.zip").unwrap();
+    assert!(!ds.has_extended && ds.has_account);
+    assert_eq!(ds.plays.len(), 300);
+    assert!(ds.plays.iter().all(|p| !p.has(flag::EXTENDED)));
+    assert_eq!(ds.playlists.len(), 1);
+    assert_eq!(ds.playlists[0].tracks.len(), 6);
+    assert_eq!(ds.library.tracks.len(), 2);
+    // Personal files are listed as ignored and were never parsed.
+    for name in ["SearchQueries.json", "Userdata.json"] {
+        assert!(ds.report.files.iter().any(|f| f.name.ends_with(name) && matches!(f.status, FileStatus::Ignored(_))));
+    }
+    let lib = stats::library_stats(&ds);
+    assert_eq!(lib.saved_tracks, 2);
+    assert_eq!(lib.saved_never_played.len() as u32 + lib.saved_played, 2);
+    assert!(lib.saved_never_played.contains(&1));
+    let s = stats::compute(&ds, &whole(&ds));
+    assert_eq!(s.extended_records, 0);
+    assert_eq!(s.total.records, 300);
+}
+
+#[test]
+fn both_exports_merge_without_double_counting() {
+    // Account history that overlaps the extended period is dropped; the part after it is kept.
+    let mut files = fx::export_files(true, false, 500);
+    let overlap = fx::account_json(9, 50, fx::T2020 + 86_400);
+    let after = fx::account_json(10, 70, fx::T2022 + 400 * 86_400);
+    files.push(("MyData/StreamingHistory_music_0.json".into(), overlap.into_bytes()));
+    files.push(("MyData/StreamingHistory_music_1.json".into(), after.into_bytes()));
+    let ds = load(&files, "both.zip").unwrap();
+    assert_eq!(ds.report.account_overlap_dropped, 50);
+    assert_eq!(ds.plays.iter().filter(|p| !p.has(flag::EXTENDED)).count(), 70);
+}
+
+#[test]
+fn duplicates_are_removed() {
+    let one = fx::extended_json(1, 100, fx::T2020).into_bytes();
+    let files = vec![("a/Streaming_History_Audio_2020.json".to_string(), one.clone()), ("a/Streaming_History_Audio_2020_1.json".to_string(), one)];
+    let ds = load(&files, "dup.zip").unwrap();
+    assert_eq!(ds.plays.len(), 100);
+    assert_eq!(ds.report.duplicates_removed, 100);
+}
+
+#[test]
+fn hostile_zips_are_contained() {
+    let good = fx::extended_json(1, 20, fx::T2020).into_bytes();
+    let files = vec![
+        ("../Streaming_History_Audio_1.json".to_string(), good.clone()),
+        ("/abs/Streaming_History_Audio_2.json".to_string(), good.clone()),
+        ("C:\\x\\Streaming_History_Audio_3.json".to_string(), good.clone()),
+        ("ok/Streaming_History_Audio_4.json".to_string(), good.clone()),
+        ("ok/Streaming_History_Audio_5.json".to_string(), b"[{\"ts\": not json".to_vec()),
+        ("ok/Streaming_History_Audio_6.json".to_string(), vec![b' '; 3_000_000]),
+        ("ok/run_me.exe".to_string(), b"MZ".to_vec()),
+    ];
+    let ds = load(&files, "hostile.zip").unwrap();
+    assert_eq!(ds.plays.len(), 20, "only the one safe, valid file is used");
+    let rejected = ds.report.files.iter().filter(|f| matches!(f.status, FileStatus::Rejected(_))).count();
+    assert_eq!(rejected, 5);
+
+    // Limits.
+    let p = tmp("limits.zip");
+    fx::write_zip(&p, &files).unwrap();
+    let few = Limits { max_entries: 3, ..Limits::default() };
+    assert!(matches!(load_with_limits(&p, &few, &mut |_| {}), Err(LoadError::Archive(_))));
+    let small = Limits { max_entry_bytes: 100, ..Limits::default() };
+    assert!(matches!(load_with_limits(&p, &small, &mut |_| {}), Err(LoadError::NoHistory(_))));
+    let total = Limits { max_total_bytes: 1000, ..Limits::default() };
+    assert!(matches!(load_with_limits(&p, &total, &mut |_| {}), Err(LoadError::Archive(_))));
+    let _ = std::fs::remove_file(&p);
+
+    // Not a zip at all.
+    let p = tmp("not.zip");
+    std::fs::write(&p, b"hello").unwrap();
+    assert!(matches!(load_path(&p, &mut |_| {}), Err(LoadError::Archive(_))));
+    let _ = std::fs::remove_file(&p);
+
+    // The same zip read from memory is held to the same checks and limits.
+    let bytes = fx::zip_bytes(&files).unwrap();
+    let ds = spotify_stats_core::load_bytes(&bytes, &mut |_| {}).unwrap();
+    assert_eq!(ds.plays.len(), 20);
+    assert_eq!(ds.report.files.iter().filter(|f| matches!(f.status, FileStatus::Rejected(_))).count(), 5);
+    assert!(matches!(load_bytes_with_limits(&bytes, &few, &mut |_| {}), Err(LoadError::Archive(_))));
+    assert!(matches!(load_bytes_with_limits(&bytes, &small, &mut |_| {}), Err(LoadError::NoHistory(_))));
+    assert!(matches!(load_bytes_with_limits(&bytes, &total, &mut |_| {}), Err(LoadError::Archive(_))));
+    let tiny = Limits { max_archive_bytes: 100, ..Limits::default() };
+    assert!(matches!(load_bytes_with_limits(&bytes, &tiny, &mut |_| {}), Err(LoadError::Archive(_))));
+    assert!(matches!(spotify_stats_core::load_bytes(b"hello", &mut |_| {}), Err(LoadError::Archive(_))));
+}
+
+#[test]
+fn memory_and_file_give_the_same_export() {
+    let files = fx::export_files(true, true, 300);
+    let from_file = load(&files, "same.zip").unwrap();
+    let from_memory = spotify_stats_core::load_bytes(&fx::zip_bytes(&files).unwrap(), &mut |_| {}).unwrap();
+    assert_eq!(from_file.plays.len(), from_memory.plays.len());
+    assert_eq!(from_file.report.files.len(), from_memory.report.files.len());
+    assert_eq!(from_file.playlists.len(), from_memory.playlists.len());
+    let ms = |ds: &spotify_stats_core::Dataset| ds.plays.iter().map(|p| p.ms as u64).sum::<u64>();
+    assert_eq!(ms(&from_file), ms(&from_memory));
+}
+
+#[test]
+fn folder_source() {
+    let dir = tmp("folder");
+    let sub = dir.join("Spotify Extended Streaming History");
+    std::fs::create_dir_all(&sub).unwrap();
+    std::fs::write(sub.join("Streaming_History_Audio_2020.json"), fx::extended_json(1, 50, fx::T2020)).unwrap();
+    std::fs::write(sub.join("notes.txt"), "x").unwrap();
+    let ds = load_path(&dir, &mut |_| {}).unwrap();
+    assert_eq!(ds.plays.len(), 50);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn empty_export_is_an_error() {
+    let files = vec![("MyData/Userdata.json".to_string(), b"{}".to_vec())];
+    assert!(matches!(load(&files, "empty.zip"), Err(LoadError::NoHistory(_))));
+}
+
+#[test]
+fn a_rejected_history_file_adds_nothing() {
+    // Two valid records, then the file breaks: once cut short, once with text after the end.
+    let whole_file = fx::extended_json(3, 2, fx::T2020);
+    let cut_short = format!("{}, oops", whole_file.trim_end_matches(']'));
+    let trailing = format!("{whole_file} oops");
+    for (i, bad) in [cut_short, trailing].into_iter().enumerate() {
+        // On its own, a broken file is no history at all.
+        let only = vec![("x/Streaming_History_Audio_bad.json".to_string(), bad.into_bytes())];
+        assert!(matches!(spotify_stats_core::load_bytes(&fx::zip_bytes(&only).unwrap(), &mut |_| {}), Err(LoadError::NoHistory(_))), "case {i}");
+
+        // Next to a good account file, the export is that file and nothing else.
+        let files = vec![only[0].clone(), ("MyData/StreamingHistory_music_0.json".to_string(), fx::account_json(4, 30, fx::T2022).into_bytes())];
+        let ds = spotify_stats_core::load_bytes(&fx::zip_bytes(&files).unwrap(), &mut |_| {}).unwrap();
+        assert_eq!(ds.plays.len(), 30, "case {i}");
+        assert!(ds.plays.iter().all(|p| !p.has(flag::EXTENDED)), "case {i}");
+        assert!(!ds.has_extended && ds.has_account, "case {i}");
+        assert_eq!((ds.report.extended_records, ds.report.account_records), (0, 30), "case {i}");
+        let rejected: Vec<_> = ds.report.files.iter().filter(|f| matches!(f.status, FileStatus::Rejected(_))).collect();
+        assert_eq!(rejected.len(), 1, "case {i}");
+        assert_eq!(rejected[0].records, 0, "case {i}");
+        // What the files table adds up to is what the stats count.
+        assert_eq!(ds.report.files.iter().map(|f| f.records).sum::<u32>(), 30, "case {i}");
+    }
+}
+
+#[test]
+fn day_range_covers_every_start() {
+    // Plays are ordered by when they ended. Here the earliest and the latest
+    // start both belong to a long play that ended just after a short one.
+    let rec = |ts: &str, ms: u32, name: &str| format!(r#"{{"ts":"{ts}","ms_played":{ms},"master_metadata_track_name":"{name}","master_metadata_album_artist_name":"Fake Artist"}}"#);
+    let recs = [
+        rec("2021-03-01T00:00:10Z", 5_000, "Fake A"),   // starts 03-01 and ends first
+        rec("2021-03-01T00:00:20Z", 60_000, "Fake B"),  // starts 02-28
+        rec("2021-03-05T12:00:00Z", 60_000, "Fake C"),
+        rec("2021-03-10T00:00:30Z", 5_000, "Fake D"),   // starts 03-10
+        rec("2021-03-10T00:00:31Z", 240_000, "Fake E"), // starts 03-09 and ends last
+    ];
+    let files = vec![("Streaming_History_Audio_0.json".to_string(), format!("[{}]", recs.join(",")).into_bytes())];
+    let ds = spotify_stats_core::load_bytes(&fx::zip_bytes(&files).unwrap(), &mut |_| {}).unwrap();
+    assert_eq!(ds.plays.len(), 5);
+    assert_eq!(stats::day_range(&ds, chrono_tz::UTC), (stats::days_from_civil(2021, 2, 28), stats::days_from_civil(2021, 3, 10)));
+    // So the whole period really holds every stream.
+    assert_eq!(stats::compute(&ds, &whole(&ds)).total.records, 5);
+}
+
+/// Loads separate files the way a browser hands over a folder: every file is
+/// listed by path and size, and only the ones asked for have their contents
+/// given. Also answers with the paths whose contents were asked for.
+fn load_files(files: &[(String, Vec<u8>)], limits: Limits) -> (Result<spotify_stats_core::Dataset, LoadError>, Vec<String>) {
+    let mut set = spotify_stats_core::Files::with_limits(limits);
+    let mut wanted = Vec::new();
+    for (path, bytes) in files {
+        match set.list(path, bytes.len() as u64) {
+            Ok(true) => wanted.push((path, bytes)),
+            Ok(false) => {}
+            Err(e) => return (Err(e), Vec::new()),
+        }
+    }
+    let asked = wanted.iter().map(|(p, _)| p.to_string()).collect();
+    for (path, bytes) in wanted {
+        if let Err(e) = set.add(path, bytes.clone()) {
+            return (Err(e), asked);
+        }
+    }
+    (set.finish(), asked)
+}
+
+#[test]
+fn separate_files_give_what_their_zip_gives() {
+    for (extended, account) in [(true, false), (false, true), (true, true)] {
+        let files = fx::export_files(extended, account, 300);
+        let zip = spotify_stats_core::load_bytes(&fx::zip_bytes(&files).unwrap(), &mut |_| {}).unwrap();
+        let (set, _) = load_files(&files, Limits::default());
+        let set = set.unwrap();
+        assert_eq!((zip.has_extended, zip.has_account), (set.has_extended, set.has_account));
+        let key = |ds: &spotify_stats_core::Dataset| ds.plays.iter().map(|p| (p.ts, p.item, p.ms, p.flags)).collect::<Vec<_>>();
+        assert_eq!(key(&zip), key(&set));
+        assert_eq!(format!("{:?}", zip.report), format!("{:?}", set.report));
+        assert_eq!((zip.items.len(), zip.groups.len(), zip.albums.len(), zip.playlists.len(), zip.library.tracks.len()), (set.items.len(), set.groups.len(), set.albums.len(), set.playlists.len(), set.library.tracks.len()));
+    }
+}
+
+#[test]
+fn separate_files_of_both_kinds_merge_like_a_zip() {
+    let mut files = fx::export_files(true, false, 500);
+    files.push(("MyData/StreamingHistory_music_0.json".into(), fx::account_json(9, 50, fx::T2020 + 86_400).into_bytes()));
+    files.push(("MyData/StreamingHistory_music_1.json".into(), fx::account_json(10, 70, fx::T2022 + 400 * 86_400).into_bytes()));
+    let ds = load_files(&files, Limits::default()).0.unwrap();
+    assert!(ds.has_extended && ds.has_account);
+    assert_eq!(ds.report.account_overlap_dropped, 50);
+    assert_eq!(ds.plays.iter().filter(|p| !p.has(flag::EXTENDED)).count(), 70);
+}
+
+#[test]
+fn contents_are_asked_for_only_where_they_are_used() {
+    let good = fx::extended_json(1, 20, fx::T2020).into_bytes();
+    let mut files = fx::export_files(false, true, 30);
+    files.extend([
+        ("../Streaming_History_Audio_1.json".to_string(), good.clone()),
+        ("/abs/Streaming_History_Audio_2.json".to_string(), good.clone()),
+        ("C:\\x\\Streaming_History_Audio_3.json".to_string(), good.clone()),
+        ("ok/Streaming_History_Audio_4.json".to_string(), good.clone()),
+        ("ok/Inferences.json".to_string(), b"{}".to_vec()),
+        ("ok/Payments.json".to_string(), b"{}".to_vec()),
+        ("ok/run_me.exe".to_string(), b"MZ".to_vec()),
+    ]);
+    let (ds, asked) = load_files(&files, Limits::default());
+    let ds = ds.unwrap();
+    // Search queries, account details, payments, inferences, and every unsafe path: never asked for.
+    assert_eq!(asked, ["Spotify Account Data/StreamingHistory_music_0.json", "Spotify Account Data/Playlist1.json", "Spotify Account Data/YourLibrary.json", "ok/Streaming_History_Audio_4.json"]);
+    assert_eq!(ds.plays.len(), 50);
+    assert_eq!(ds.report.files.iter().filter(|f| matches!(f.status, FileStatus::Rejected(_))).count(), 3);
+    assert_eq!(ds.report.files.iter().filter(|f| matches!(f.status, FileStatus::Ignored(_))).count(), 5);
+    assert_eq!(ds.report.entries_total, files.len() as u32);
+
+    // And contents that were not asked for are refused, listed or not.
+    let mut set = spotify_stats_core::Files::default();
+    assert!(!set.list("MyData/SearchQueries.json", 2).unwrap());
+    assert!(!set.list("../Streaming_History_Audio_1.json", good.len() as u64).unwrap());
+    assert!(set.list("MyData/Streaming_History_Audio_1.json", good.len() as u64).unwrap());
+    for path in ["MyData/SearchQueries.json", "../Streaming_History_Audio_1.json", "MyData/never_listed.json"] {
+        assert!(matches!(set.add(path, good.clone()), Err(LoadError::Archive(_))), "{path}");
+    }
+    // The same path twice is read once.
+    assert!(!set.list("MyData/Streaming_History_Audio_1.json", good.len() as u64).unwrap());
+    set.add("MyData/Streaming_History_Audio_1.json", good.clone()).unwrap();
+    assert!(set.add("MyData/Streaming_History_Audio_1.json", good.clone()).is_err());
+    assert_eq!(set.finish().unwrap().plays.len(), 20);
+}
+
+#[test]
+fn separate_files_are_held_to_the_limits() {
+    let good = fx::extended_json(1, 20, fx::T2020).into_bytes();
+    let files = vec![
+        ("ok/Streaming_History_Audio_4.json".to_string(), good.clone()),
+        ("ok/Streaming_History_Audio_5.json".to_string(), b"[{\"ts\": not json".to_vec()),
+        ("ok/Streaming_History_Audio_6.json".to_string(), vec![b' '; 3_000_000]),
+        ("ok/run_me.exe".to_string(), b"MZ".to_vec()),
+    ];
+    let ds = load_files(&files, Limits::default()).0.unwrap();
+    assert_eq!(ds.plays.len(), 20);
+
+    // Too many files: an error at the listing, before any contents were asked for.
+    let few = Limits { max_entries: 3, ..Limits::default() };
+    let (r, asked) = load_files(&files, few);
+    assert!(matches!(r, Err(LoadError::Archive(spotify_stats_core::archive::ArchiveError::TooManyEntries(_)))));
+    assert!(asked.is_empty());
+    // A file over the per-file limit is left out, by its announced size: here, every one.
+    let small = Limits { max_entry_bytes: 100, ..Limits::default() };
+    let (r, asked) = load_files(&files, small);
+    assert!(matches!(r, Err(LoadError::NoHistory(_))));
+    assert_eq!(asked, ["ok/Streaming_History_Audio_5.json"]);
+    // The files add up to too much: an error at the listing too.
+    let total = Limits { max_total_bytes: 1000, ..Limits::default() };
+    let (r, asked) = load_files(&files, total);
+    assert!(matches!(r, Err(LoadError::Archive(spotify_stats_core::archive::ArchiveError::TooLarge(_)))));
+    assert!(asked.is_empty());
+
+    // A file announced as smaller than it is doesn't get past the limits that way:
+    // its contents are refused.
+    let mut set = spotify_stats_core::Files::with_limits(Limits::default());
+    assert!(set.list("ok/Streaming_History_Audio_4.json", 10).unwrap());
+    set.add("ok/Streaming_History_Audio_4.json", good.clone()).unwrap();
+    assert!(matches!(set.finish(), Err(LoadError::NoHistory(_))));
+
+    // A size announced smaller than what arrives does not get past the limit.
+    let mut set = spotify_stats_core::Files::with_limits(small);
+    assert!(set.list("ok/Streaming_History_Audio_4.json", 10).unwrap());
+    set.add("ok/Streaming_History_Audio_4.json", good).unwrap();
+    assert!(matches!(set.finish(), Err(LoadError::NoHistory(_))));
+}

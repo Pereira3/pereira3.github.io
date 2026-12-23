@@ -1,66 +1,25 @@
 import { useEffect, useId, useState } from "react";
-import { Link } from "react-router";
-import type { LucideIcon } from "lucide-react";
-import { AppWindow, ArrowRight, FolderGit2 } from "lucide-react";
 import { FaGithub } from "react-icons/fa6";
 import { avatarUrl } from "@/data/avatar";
 import { profile } from "@/data/profile";
 import { skelfies } from "@/data/skelfies";
 import type { Skelfie } from "@/data/skelfies";
-import {
-	archiveCategoriesInUse,
-	getArchivedProjects,
-	integratedProjects,
-	ongoingProjects,
-} from "@/data/catalog";
-import { categoryIcons } from "@/data/categoryIcons";
+import { sections } from "@/data/sections";
+import { LinkTiles } from "@/components/LinkTiles/LinkTiles";
+import type { LinkTile } from "@/components/LinkTiles/LinkTiles";
 import { pageTitle } from "@/utils/pageTitle";
 import styles from "@/pages/Home/Home.module.css";
 
-type Shortcut = {
-	to: string;
-	title: string;
-	summary: string; // a line under the title
-	icon: LucideIcon;
-};
-
-// "1 Project", "5 Projects"
-function summarize(projects: unknown[]): string {
-	return projects.length === 1 ? "1 Project" : `${projects.length} Projects`;
-}
-
-// One shortcut per kind of project, built from the catalog, so this page stays up to date
-// when projects are added or move. Integrated and ongoing projects have no page of their
-// own as a group, so their shortcut opens the first project in the group (the newest,
-// as in the sidebar). A group with no projects gets no shortcut.
-const shortcuts: Shortcut[] = [
-	...(integratedProjects.length > 0
-		? [
-				{
-					to: `/${integratedProjects[0].slug}`,
-					title: "Integrated projects",
-					summary: summarize(integratedProjects),
-					icon: AppWindow,
-				},
-			]
-		: []),
-	...(ongoingProjects.length > 0
-		? [
-				{
-					to: `/${ongoingProjects[0].slug}`,
-					title: "Ongoing projects",
-					summary: summarize(ongoingProjects),
-					icon: FolderGit2,
-				},
-			]
-		: []),
-	...archiveCategoriesInUse.map((category) => ({
-		to: `/${category.id}`,
-		title: category.title,
-		summary: summarize(getArchivedProjects(category.id)),
-		icon: categoryIcons[category.id],
-	})),
-];
+// One shortcut per section that holds something, built from the catalog, so this page
+// stays up to date when projects are added or move.
+const shortcuts: LinkTile[] = sections
+	.filter((section) => section.tiles.length > 0)
+	.map((section) => ({
+		to: `/${section.id}`,
+		title: section.title,
+		summary: section.count,
+		icon: section.icon,
+	}));
 
 // The pictures "Skelfies" goes through: the profile picture first, so opening
 // "Tó" doesn't change it, then the skelfies, then around again.
@@ -255,47 +214,7 @@ export function Home() {
 						<h2 className={styles.sectionTitle} id={exploreId}>
 							Explore
 						</h2>
-						<ul className={styles.shortcuts}>
-							{shortcuts.map(
-								({ to, title, summary, icon: Icon }) => (
-									<li key={to}>
-										<Link
-											className={styles.shortcut}
-											to={to}
-										>
-											<Icon
-												className={styles.shortcutIcon}
-												size={22}
-												aria-hidden="true"
-											/>
-											<span
-												className={styles.shortcutText}
-											>
-												<span
-													className={
-														styles.shortcutTitle
-													}
-												>
-													{title}
-												</span>
-												<span
-													className={
-														styles.shortcutSummary
-													}
-												>
-													{summary}
-												</span>
-											</span>
-											<ArrowRight
-												className={styles.shortcutArrow}
-												size={18}
-												aria-hidden="true"
-											/>
-										</Link>
-									</li>
-								),
-							)}
-						</ul>
+						<LinkTiles tiles={shortcuts} />
 					</section>
 				</div>
 			)}

@@ -6,6 +6,7 @@
 	"scripts": {
 		"dev": "vite",
 		"build": "tsc -b && vite build",
+		"build:engine": "node scripts/buildEngine.mjs",
 		"typecheck": "tsc -b",
 		"lint": "oxlint --deny-warnings",
 		"format": "prettier --write .",

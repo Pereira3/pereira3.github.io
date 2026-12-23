@@ -59,7 +59,7 @@ export function CommitHistory({ repoUrl, history }: CommitHistoryProps) {
 	}, [fit, shown]);
 
 	// The space changes with the window's size, and lines wrap differently when the
-	// page gets narrower or wider (the sidebar collapsing, for one) or the font loads.
+	// page gets narrower or wider (the window resizing, for one) or the font loads.
 	useEffect(() => {
 		const total = commits.length;
 		const list = listRef.current;

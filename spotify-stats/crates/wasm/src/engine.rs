@@ -1,0 +1,698 @@
+//! The engine behind the calls the page makes: load (a zip), the folder calls
+//! (an unpacked export, file by file), report, clear.
+//!
+//! Plain Rust with no browser types, so the tests run natively on fake
+//! exports. Errors are sentences for the visitor and never quote a file.
+
+use chrono_tz::Tz;
+use serde::{Deserialize, Serialize};
+use spotify_stats_core::archive::ArchiveError;
+use spotify_stats_core::stats::{self, civil_from_days, days_from_civil, Content, Filter, LibraryStats, Stats};
+use spotify_stats_core::{Dataset, Kind, LoadError};
+
+use crate::report::{self, FilterUsed, Options, Range, Report, ViewId, DEFAULT_LIMIT, MAX_LIMIT};
+
+/// The filter as the page sends it. Every field is optional.
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+struct FilterInput {
+    time_zone: Option<String>,
+    period: Option<Period>,
+    year: Option<i32>,
+    from: Option<String>,
+    to: Option<String>,
+    content: Option<ContentInput>,
+    include_private: Option<bool>,
+    limit: Option<usize>,
+    artist_search: Option<String>,
+    track_search: Option<String>,
+    artist: Option<u32>,
+    playlist: Option<usize>,
+    views: Option<Vec<ViewId>>,
+}
+
+#[derive(Deserialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "camelCase")]
+enum Period {
+    All,
+    Last30,
+    Last365,
+    Year,
+    Custom,
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+enum ContentInput {
+    All,
+    Music,
+    Podcasts,
+    Audiobooks,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewInfo {
+    pub id: ViewId,
+    pub name: &'static str,
+    pub needs_extended: bool,
+    pub available: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Counts {
+    pub streams: usize,
+    pub extended_records: u32,
+    pub account_records: u32,
+    pub tracks: usize,
+    pub artists: usize,
+    pub albums: usize,
+    pub shows: usize,
+    pub audiobooks: usize,
+    pub playlists: usize,
+    pub saved_tracks: usize,
+    pub files_read: usize,
+    pub files_ignored: usize,
+    pub files_rejected: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Summary {
+    pub kind: &'static str,
+    pub has_extended: bool,
+    pub has_account: bool,
+    pub has_library: bool,
+    pub first_day_utc: String,
+    pub last_day_utc: String,
+    pub first_start: i64,
+    pub last_start: i64,
+    pub counts: Counts,
+    pub views: Vec<ViewInfo>,
+}
+
+pub struct Engine {
+    ds: Dataset,
+    lib: LibraryStats,
+    /// The last filter's stats: a search or a click on an artist asks for a
+    /// new report with the same filter, and must not pay for the pass again.
+    cache: Option<(Filter, Stats)>,
+}
+
+/// How the export was given: the sentences name what the visitor picked.
+#[derive(Clone, Copy)]
+enum Source {
+    Zip,
+    Files,
+}
+
+fn load_error(e: LoadError, source: Source) -> String {
+    match (e, source) {
+        (LoadError::Archive(ArchiveError::TooLarge(why)), Source::Zip) => format!("This file is too large to open here ({why})."),
+        (LoadError::Archive(ArchiveError::TooLarge(why)), Source::Files) => format!("This folder is too large to open here ({why})."),
+        (LoadError::Archive(ArchiveError::TooManyEntries(n)), Source::Zip) => format!("This zip holds too many files ({n}) to be a Spotify export."),
+        // No number here: the count stops at the limit, so it is not the folder's.
+        (LoadError::Archive(ArchiveError::TooManyEntries(_)), Source::Files) => "This folder holds too many files to be a Spotify export. Pick the folder your Spotify zip unpacked to.".into(),
+        // The reader's own wording is left out: it is written for developers.
+        (LoadError::Archive(ArchiveError::NotAZip(_)) | LoadError::Archive(ArchiveError::Io(_)), Source::Zip) => "This file could not be read as a zip. Pick the .zip Spotify sent you, as it was downloaded, or the folder it unpacks to.".into(),
+        // The page gave contents the engine had not asked for. Nothing the visitor did.
+        (LoadError::Archive(ArchiveError::NotAZip(_) | ArchiveError::Io(_)), Source::Files) | (LoadError::Archive(ArchiveError::NotAsked), _) => "This export could not be read. Reload the page and try again.".into(),
+        (LoadError::NoHistory(r), Source::Zip) => format!("No Spotify streaming history was found in this zip ({} files looked at). Pick the .zip Spotify sent you, or the folder it unpacks to.", r.entries_total),
+        (LoadError::NoHistory(r), Source::Files) => format!("No Spotify streaming history was found in what you picked ({} files looked at). Pick the folder your Spotify zip unpacked to, or the zip itself.", r.entries_total),
+    }
+}
+
+/// An unpacked export on its way in: the page lists every file, then hands
+/// over the contents of the ones the engine asked for. See `core::load::Files`
+/// for the rules, which are a zip's.
+#[derive(Default)]
+pub struct Folder {
+    files: spotify_stats_core::Files,
+}
+
+impl Folder {
+    /// Announces a file by its path inside the folder and its size. `true`
+    /// means the engine wants its contents; `false` means it must not be read.
+    pub fn list(&mut self, path: &str, size: u64) -> Result<bool, String> {
+        self.files.list(path, size).map_err(|e| load_error(e, Source::Files))
+    }
+
+    /// The contents of a file `list` answered `true` for.
+    pub fn add(&mut self, path: &str, bytes: Vec<u8>) -> Result<(), String> {
+        self.files.add(path, bytes).map_err(|e| load_error(e, Source::Files))
+    }
+
+    pub fn finish(self) -> Result<Engine, String> {
+        let ds = self.files.finish().map_err(|e| load_error(e, Source::Files))?;
+        Ok(Engine::new(ds))
+    }
+}
+
+/// The years accepted here (1990 to 2200) are the ones the page sends: see FIRST_YEAR
+/// and LAST_YEAR in the site's `Dashboard.tsx`, and change them together.
+fn parse_date(s: &str) -> Option<i32> {
+    let mut it = s.trim().split('-');
+    let (y, m, d) = (it.next()?.parse::<i32>().ok()?, it.next()?.parse::<u32>().ok()?, it.next()?.parse::<u32>().ok()?);
+    if it.next().is_some() || !(1990..=2200).contains(&y) || !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
+    }
+    Some(days_from_civil(y, m, d))
+}
+
+impl Engine {
+    /// Reads the zip from memory under the limits of `core::archive`.
+    pub fn load(bytes: &[u8]) -> Result<Engine, String> {
+        let ds = spotify_stats_core::load_bytes(bytes, &mut |_| {}).map_err(|e| load_error(e, Source::Zip))?;
+        Ok(Engine::new(ds))
+    }
+
+    fn new(ds: Dataset) -> Engine {
+        let lib = stats::library_stats(&ds);
+        Engine { ds, lib, cache: None }
+    }
+
+    pub fn summary(&self) -> Summary {
+        let ds = &self.ds;
+        let (first, last) = match (ds.plays.first(), ds.plays.last()) {
+            (Some(a), Some(b)) => (a.start(), b.start()),
+            _ => (0, 0),
+        };
+        let groups = |k: Kind| ds.groups.iter().filter(|g| g.kind == k).count();
+        let (files_read, files_ignored, files_rejected) = report::file_counts(ds);
+        Summary {
+            kind: report::export_kind(ds),
+            has_extended: ds.has_extended,
+            has_account: ds.has_account,
+            has_library: report::has_library(ds),
+            first_day_utc: report::date(first.div_euclid(86_400) as i32).unwrap_or_default(),
+            last_day_utc: report::date(last.div_euclid(86_400) as i32).unwrap_or_default(),
+            first_start: first,
+            last_start: last,
+            counts: Counts {
+                streams: ds.plays.len(),
+                extended_records: ds.report.extended_records,
+                account_records: ds.report.account_records,
+                tracks: ds.items.iter().filter(|i| i.kind == Kind::Track).count(),
+                artists: groups(Kind::Track),
+                albums: ds.albums.len(),
+                shows: groups(Kind::Episode),
+                audiobooks: groups(Kind::Audiobook),
+                playlists: ds.playlists.len(),
+                saved_tracks: ds.library.tracks.len(),
+                files_read,
+                files_ignored,
+                files_rejected,
+            },
+            views: ViewId::ALL.iter().map(|v| ViewInfo { id: *v, name: v.name(), needs_extended: v.needs_extended(), available: v.available(ds) }).collect(),
+        }
+    }
+
+    pub fn report(&mut self, filter_json: &str) -> Result<Report, String> {
+        // The filter comes from the page, not from the export; still, its
+        // text is not echoed back.
+        let input: FilterInput = serde_json::from_str(filter_json).map_err(|_| "The filter could not be understood.".to_string())?;
+
+        let asked = input.time_zone.as_deref().unwrap_or("UTC");
+        let parsed = asked.parse::<Tz>().ok();
+        let tz = parsed.unwrap_or(chrono_tz::UTC);
+        let (lo, hi) = stats::day_range(&self.ds, tz);
+
+        let period = input.period.unwrap_or(Period::All);
+        let bad_date = || "Dates must be written like 2024-01-31.".to_string();
+        let (from_day, to_day) = match period {
+            Period::All => (lo, hi),
+            Period::Last30 => (hi - 29, hi),
+            Period::Last365 => (hi - 364, hi),
+            Period::Year => {
+                let y = input.year.filter(|y| (1990..=2200).contains(y)).ok_or_else(|| "Choose a year for this period.".to_string())?;
+                (days_from_civil(y, 1, 1), days_from_civil(y, 12, 31))
+            }
+            Period::Custom => {
+                let from = input.from.as_deref().map(|s| parse_date(s).ok_or_else(bad_date)).transpose()?.unwrap_or(lo);
+                let to = input.to.as_deref().map(|s| parse_date(s).ok_or_else(bad_date)).transpose()?.unwrap_or(hi);
+                (from, to)
+            }
+        };
+        let content = match input.content.unwrap_or(ContentInput::All) {
+            ContentInput::All => Content::All,
+            ContentInput::Music => Content::Music,
+            ContentInput::Podcasts => Content::Podcasts,
+            ContentInput::Audiobooks => Content::Audiobooks,
+        };
+        let filter = Filter { tz, from_day, to_day, content, include_private: input.include_private.unwrap_or(true) };
+
+        let options = Options {
+            limit: input.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT),
+            artist_search: input.artist_search.unwrap_or_default().trim().to_lowercase(),
+            track_search: input.track_search.unwrap_or_default().trim().to_lowercase(),
+            artist: input.artist,
+            playlist: input.playlist,
+            views: input.views,
+        };
+        let used = FilterUsed {
+            time_zone: tz.name().to_string(),
+            time_zone_known: parsed.is_some(),
+            period: match period {
+                Period::All => "all",
+                Period::Last30 => "last30",
+                Period::Last365 => "last365",
+                Period::Year => "year",
+                Period::Custom => "custom",
+            },
+            year: input.year.filter(|_| period == Period::Year),
+            from: report::date(from_day).unwrap_or_default(),
+            to: report::date(to_day).unwrap_or_default(),
+            content: report::content_name(content),
+            include_private: filter.include_private,
+            limit: options.limit,
+        };
+        let range = Range {
+            from: report::date(lo).unwrap_or_default(),
+            to: report::date(hi).unwrap_or_default(),
+            years: (civil_from_days(lo).0..=civil_from_days(hi).0).collect(),
+        };
+
+        if self.cache.as_ref().is_none_or(|(f, _)| *f != filter) {
+            let stats = stats::compute(&self.ds, &filter);
+            self.cache = Some((filter, stats));
+        }
+        let (_, stats) = self.cache.as_ref().expect("the stats were just stored");
+        Ok(report::build(&self.ds, &self.lib, stats, used, range, &options))
+    }
+}
+
+fn json<T: Serialize>(value: &T) -> Result<String, String> {
+    serde_json::to_string(value).map_err(|_| "The result could not be prepared.".to_string())
+}
+
+impl Engine {
+    pub fn summary_json(&self) -> Result<String, String> {
+        json(&self.summary())
+    }
+    pub fn report_json(&mut self, filter_json: &str) -> Result<String, String> {
+        json(&self.report(filter_json)?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Everything here runs on generated fake exports. No real data is used.
+
+    use serde_json::Value;
+    use spotify_stats_fixtures as fx;
+
+    use super::*;
+
+    fn engine(extended: bool, account: bool) -> Engine {
+        Engine::load(&fx::zip_bytes(&fx::export_files(extended, account, 800)).unwrap()).unwrap()
+    }
+
+    fn report(e: &mut Engine, filter: &str) -> Value {
+        serde_json::from_str(&e.report_json(filter).unwrap()).unwrap()
+    }
+
+    fn sum(v: &Value) -> u64 {
+        v.as_array().unwrap().iter().map(|x| x.as_u64().unwrap()).sum()
+    }
+
+    #[test]
+    fn summary_says_what_the_export_holds() {
+        let e = engine(true, true);
+        let s: Value = serde_json::from_str(&e.summary_json().unwrap()).unwrap();
+        assert_eq!(s["kind"], "both");
+        assert_eq!(s["hasLibrary"], true);
+        assert_eq!(s["firstDayUtc"], "2020-01-01");
+        assert!(s["counts"]["streams"].as_u64().unwrap() > 2000);
+        assert_eq!(s["counts"]["playlists"], 1);
+        let views = s["views"].as_array().unwrap();
+        assert_eq!(views.len(), 13);
+        assert!(views.iter().all(|v| v["available"] == true));
+        assert_eq!(views[10]["id"], "offlinePrivate");
+        assert_eq!(views[4]["name"], "Tracks & albums");
+
+        let e = engine(false, true);
+        let s: Value = serde_json::from_str(&e.summary_json().unwrap()).unwrap();
+        assert_eq!(s["kind"], "account");
+        let off: Vec<&str> = s["views"].as_array().unwrap().iter().filter(|v| v["available"] == false).map(|v| v["id"].as_str().unwrap()).collect();
+        assert_eq!(off, ["skips", "shuffle", "devices", "countries", "offlinePrivate"]);
+    }
+
+    #[test]
+    fn the_whole_report_adds_up() {
+        let mut e = engine(true, true);
+        let r = report(&mut e, r#"{"timeZone":"Europe/Lisbon"}"#);
+        assert_eq!(r["filter"]["timeZone"], "Europe/Lisbon");
+        assert_eq!(r["filter"]["timeZoneKnown"], true);
+        assert_eq!(r["filter"]["period"], "all");
+        assert_eq!(r["filter"]["from"], r["range"]["from"]);
+        assert_eq!(r["empty"], false);
+        for v in ViewId::ALL {
+            let key = serde_json::to_value(v).unwrap();
+            assert!(r[key.as_str().unwrap()].is_object(), "{key} is missing");
+        }
+
+        let total = r["overview"]["totalMs"].as_u64().unwrap();
+        assert!(total > 0);
+        assert_eq!(sum(&r["overview"]["monthlyMs"]), total);
+        assert_eq!(r["overview"]["monthlyMs"].as_array().unwrap().len(), r["months"].as_array().unwrap().len());
+        assert_eq!(r["overview"]["years"].as_array().unwrap().len(), r["years"].as_array().unwrap().len());
+        assert!(r["overview"]["years"][0]["topTrack"]["artist"].as_str().unwrap().starts_with("Artist "));
+
+        let t = &r["time"];
+        assert_eq!(sum(&t["daily"]["ms"]), total);
+        assert_eq!(sum(&t["weekly"]["ms"]), total);
+        assert_eq!(sum(&t["yearlyMs"]), total);
+        assert_eq!(t["daily"]["ms"].as_array().unwrap().len() as u64, r["overview"]["calendarDays"].as_u64().unwrap());
+        assert_eq!(t["biggestDays"][0]["ms"], t["biggestDay"]["ms"]);
+        assert!(t["biggestDays"].as_array().unwrap().len() <= 50);
+        assert_eq!(sum(&t["sessions"]["histogram"]), t["sessions"]["count"].as_u64().unwrap());
+
+        let h = &r["habits"];
+        assert_eq!(h["totalMs"].as_u64().unwrap(), total);
+        assert_eq!(sum(&h["byHour"]), total);
+        assert_eq!(sum(&h["monthOfYear"]), total);
+        assert_eq!(h["hourWeekday"].as_array().unwrap().len(), 7);
+        assert_eq!(h["topArtistByHour"].as_array().unwrap().len(), 24);
+        let parts = &h["parts"];
+        assert_eq!(["night", "morning", "afternoon", "evening"].iter().map(|k| parts[*k].as_u64().unwrap()).sum::<u64>(), total);
+        assert_eq!(h["weekdayDays"].as_u64().unwrap() + h["weekendDays"].as_u64().unwrap(), r["overview"]["calendarDays"].as_u64().unwrap());
+
+        let a = &r["artists"];
+        assert_eq!(a["count"], 40);
+        assert_eq!(a["byTime"]["total"], 40);
+        assert_eq!(a["byTime"]["rows"].as_array().unwrap().len(), 40);
+        assert_eq!(a["byTime"]["rows"][0]["name"], a["topName"]);
+        assert!(a["selected"].is_null());
+        assert_eq!(a["acrossYears"].as_array().unwrap().len(), 8);
+        let rows = a["byPlays"]["rows"].as_array().unwrap();
+        assert!(rows.windows(2).all(|w| w[0]["plays"].as_u64() >= w[1]["plays"].as_u64()));
+
+        let tr = &r["tracks"];
+        assert_eq!(tr["byTime"]["rows"].as_array().unwrap().len(), 100);
+        assert!(tr["byTime"]["total"].as_u64().unwrap() > 100);
+        assert_eq!(tr["hasAlbums"], true);
+        assert_eq!(tr["byPlays"]["rows"][0]["name"], tr["mostPlayed"]["name"]);
+
+        let p = &r["podcasts"];
+        assert!(p["shows"]["total"].as_u64().unwrap() > 0);
+        assert_eq!(p["shows"]["total"], p["showsCount"]);
+        assert_eq!(sum(&p["yearly"]["podcastMs"]), p["podcastMs"].as_u64().unwrap());
+
+        let k = &r["skips"];
+        assert!(k["skipRate"].as_f64().unwrap() > 0.05 && k["skipRate"].as_f64().unwrap() < 0.5);
+        assert_eq!(k["ends"][0]["reason"], "trackdone");
+        assert_eq!(k["ends"][1]["label"], "forward button");
+        assert_eq!(sum(&k["lengthHistogram"]), r["overview"]["streams"].as_u64().unwrap());
+
+        let sh = &r["shuffle"];
+        assert_eq!(sh["on"]["streams"].as_u64().unwrap() + sh["off"]["streams"].as_u64().unwrap(), sh["streams"].as_u64().unwrap());
+
+        let d = &r["devices"];
+        assert!(d["families"].as_array().unwrap().len() >= 3);
+        assert_eq!(d["families"][0]["yearlyMs"].as_array().unwrap().len(), r["years"].as_array().unwrap().len());
+
+        let c = &r["countries"];
+        assert_eq!(c["count"], 2);
+        assert_eq!(c["rows"][0]["code"], "XA");
+        assert_eq!(c["stays"]["total"].as_u64().unwrap(), c["moves"].as_u64().unwrap() + 1);
+
+        let l = &r["library"];
+        assert_eq!(l["playlistCount"], 1);
+        assert_eq!(l["playlists"]["rows"][0]["name"], "Fake playlist");
+        assert!(l["selected"].is_null());
+        assert_eq!(l["savedNeverPlayed"], 1);
+
+        let data = &r["data"];
+        assert_eq!(data["kind"], "both");
+        assert!(data["files"].as_array().unwrap().iter().any(|f| f["status"] == "ignored" && f["name"].as_str().unwrap().ends_with("SearchQueries.json")));
+    }
+
+    #[test]
+    fn nothing_private_is_in_the_output() {
+        let mut e = engine(true, true);
+        let out = format!("{}{}", e.summary_json().unwrap(), e.report_json(r#"{"limit":1000,"playlist":0,"artist":0}"#).unwrap());
+        // The fixtures put an IP address in every record, URIs in most, and a
+        // user name and a search query (both "fake") in files that are never opened.
+        for secret in ["203.0.113", "ip_addr", "spotify:", "\"fake\"", "searchQuery", "username", "user_agent"] {
+            assert!(!out.contains(secret), "{secret} leaked");
+        }
+    }
+
+    /// Real records carry more personal fields than the fixtures write, and the
+    /// account data holds whole files of them. None may reach the output.
+    #[test]
+    fn personal_fields_and_files_never_reach_the_output() {
+        let record = r#"[{"ts":"2021-03-04T10:00:00Z","username":"MARK-user","platform":"Android OS 13 API 33 (acme, Phone-1)","ms_played":200000,"conn_country":"XA","ip_addr":"198.51.100.7","ip_addr_decrypted":"2001:db8::MARK-ip","user_agent_decrypted":"MARK-agent/1.0","master_metadata_track_name":"Song","master_metadata_album_artist_name":"Artist","master_metadata_album_album_name":"Album","spotify_track_uri":"spotify:track:MARK-uri","reason_start":"clickrow","reason_end":"trackdone","shuffle":false,"skipped":false,"offline":false,"offline_timestamp":1614852000,"incognito_mode":false,"email":"MARK-mail@example.com"}]"#;
+        let d = "Spotify Account Data";
+        let secret = |name: &str, body: &str| (format!("{d}/{name}"), body.as_bytes().to_vec());
+        let files = vec![
+            ("Spotify Extended Streaming History/Streaming_History_Audio_2021.json".to_string(), record.as_bytes().to_vec()),
+            secret("Userdata.json", r#"{"username":"MARK-user","email":"MARK-mail@example.com","birthdate":"MARK-birth","postalCode":"MARK-post"}"#),
+            secret("Identity.json", r#"{"displayName":"MARK-name","imageUrl":"https://example.com/MARK-image"}"#),
+            secret("Payments.json", r#"{"payment_method":"MARK-card","postal_code":"MARK-post"}"#),
+            secret("SearchQueries.json", r#"[{"platform":"ANDROID","searchQuery":"MARK-query","searchTime":"2021-03-04"}]"#),
+            secret("Inferences.json", r#"{"inferences":["MARK-inference"]}"#),
+            secret("Follow.json", r#"{"userIsFollowing":["MARK-friend"]}"#),
+            secret("Playlist1.json", r#"{"playlists":[{"name":"Mix","lastModifiedDate":"2021-02-01","description":"MARK-description","numberOfFollowers":3,"collaborators":["MARK-friend"],"items":[{"track":{"trackName":"Song","artistName":"Artist","albumName":"Album","trackUri":"spotify:track:MARK-uri"},"episode":null,"localTrack":{"uri":"MARK-local"},"addedDate":"2021-01-01"}]}]}"#),
+        ];
+        let mut e = Engine::load(&fx::zip_bytes(&files).unwrap()).unwrap();
+        let out = format!("{}{}", e.summary_json().unwrap(), e.report_json(r#"{"limit":1000,"playlist":0,"artist":0}"#).unwrap());
+        assert!(out.contains("\"name\":\"Mix\"") && out.contains("Phone-1"), "the export was read");
+        for secret in ["MARK", "198.51.100", "2001:db8", "example.com", "spotify:"] {
+            assert!(!out.contains(secret), "{secret} leaked");
+        }
+    }
+
+    /// A crash would take the whole engine down in the browser, so records
+    /// at the edges of what the parser lets through must still give a report.
+    #[test]
+    fn odd_records_still_give_a_report() {
+        let mut recs: Vec<String> = Vec::new();
+        let mut rec = |ts: &str, more: &str| recs.push(format!(r#"{{"ts":"{ts}"{more}}}"#));
+        rec("2006-01-01T00:00:00Z", r#","ms_played":4294967295,"master_metadata_track_name":"A","master_metadata_album_artist_name":"B","conn_country":"ZZ","reason_start":"","reason_end":"","platform":"(""#);
+        rec("2100-12-31T23:59:60Z", r#","ms_played":1e300,"episode_name":"E","platform":")(","conn_country":"toolong""#);
+        rec("2020-02-30T00:00:00Z", r#","ms_played":-5,"audiobook_title":"Book","skipped":"True","shuffle":"x""#);
+        rec("2020-06-01T12:00:00Z", "");
+        rec("2020-06-01T12:00:00Z", r#","spotify_track_uri":"spotify:track:x","ms_played":"30000","master_metadata_album_album_name":"Only an album""#);
+        for i in 0..300 {
+            rec("2019-01-01T00:00:00Z", &format!(r#","ms_played":40000,"master_metadata_track_name":"T{i}","reason_start":"start {i}","reason_end":"end {i}","platform":"device {i}","conn_country":"c{}""#, i % 99));
+        }
+        let files = vec![("Streaming_History_Audio_0.json".to_string(), format!("[{}]", recs.join(",")).into_bytes()), ("YourLibrary.json".to_string(), br#"{"tracks":[{}, 7, {"artist":3}],"albums":"x"}"#.to_vec()), ("Playlist1.json".to_string(), br#"{"playlists":[{"items":[{"track":{}},{"track":null},{}]},{}]}"#.to_vec())];
+        let mut e = Engine::load(&fx::zip_bytes(&files).unwrap()).unwrap();
+        assert_eq!(e.summary().counts.streams, 305, "every record was kept");
+        for filter in [
+            r#"{"limit":1000,"artist":0,"playlist":0}"#,
+            r#"{"timeZone":"Pacific/Kiritimati","period":"last30","artist":4294967295,"playlist":1}"#,
+            r#"{"timeZone":"Pacific/Pago_Pago","period":"year","year":2006,"content":"music"}"#,
+            r#"{"period":"custom","from":"1990-01-01","to":"2200-12-31","content":"podcasts","includePrivate":false}"#,
+            r#"{"period":"custom","from":"2200-01-01","to":"1990-01-01","content":"audiobooks"}"#,
+            r#"{"artistSearch":"b","trackSearch":"t1","limit":1}"#,
+        ] {
+            let out = e.report_json(filter).unwrap();
+            serde_json::from_str::<Value>(&out).unwrap();
+        }
+    }
+
+    #[test]
+    fn filters_and_options() {
+        let mut e = engine(true, true);
+
+        let r = report(&mut e, r#"{"period":"year","year":2021,"views":["overview","tracks"]}"#);
+        assert_eq!(r["filter"]["from"], "2021-01-01");
+        assert_eq!(r["filter"]["to"], "2021-12-31");
+        assert_eq!(r["filter"]["year"], 2021);
+        assert_eq!(r["years"], serde_json::json!([2021]));
+        assert_eq!(r["range"]["years"], serde_json::json!([2020, 2021, 2022]));
+        assert!(r["overview"].is_object() && r["tracks"].is_object());
+        assert!(r.get("artists").is_none() && r.get("data").is_none());
+
+        let r = report(&mut e, r#"{"period":"last30","content":"podcasts","views":["overview"]}"#);
+        assert_eq!(r["filter"]["content"], "podcasts");
+        assert_eq!(r["overview"]["totalMs"], r["overview"]["podcastMs"]);
+
+        // An unknown time zone falls back to UTC and says so.
+        let r = report(&mut e, r#"{"timeZone":"Mars/Olympus","views":[]}"#);
+        assert_eq!(r["filter"]["timeZone"], "UTC");
+        assert_eq!(r["filter"]["timeZoneKnown"], false);
+
+        // Searching narrows the lists, not the totals.
+        let r = report(&mut e, r#"{"artistSearch":" ARTIST 03 ","trackSearch":"song 3-1","limit":5,"views":["artists","tracks"]}"#);
+        assert_eq!(r["artists"]["count"], 40);
+        assert_eq!(r["artists"]["byTime"]["total"], 1);
+        assert_eq!(r["artists"]["byPlays"]["rows"][0]["name"], "Artist 03");
+        let found = r["tracks"]["byTime"]["rows"].as_array().unwrap();
+        assert!(!found.is_empty() && found.len() <= 5);
+        assert!(found.iter().all(|t| t["name"].as_str().unwrap().starts_with("Song 3-1")));
+
+        // Picking an artist and a playlist.
+        let id = r["artists"]["byTime"]["rows"][0]["id"].as_u64().unwrap();
+        let r = report(&mut e, &format!(r#"{{"artist":{id},"playlist":0,"views":["artists","library"]}}"#));
+        let sel = &r["artists"]["selected"];
+        assert_eq!(sel["name"], "Artist 03");
+        assert_eq!(sel["yearlyMs"].as_array().unwrap().len(), r["years"].as_array().unwrap().len());
+        assert!(sel["tracks"]["rows"].as_array().unwrap().iter().all(|t| t["artist"] == "Artist 03"));
+        assert_eq!(r["library"]["selected"]["tracks"]["total"], 6);
+        let r = report(&mut e, r#"{"artist":4000000,"playlist":9,"views":["artists","library"]}"#);
+        assert!(r["artists"]["selected"].is_null() && r["library"]["selected"].is_null());
+
+        // A period with nothing in it: only the views about the whole export remain.
+        let r = report(&mut e, r#"{"period":"custom","from":"2001-01-01","to":"2001-01-31"}"#);
+        assert_eq!(r["empty"], true);
+        assert!(r.get("overview").is_none() && r.get("skips").is_none());
+        assert!(r["library"].is_object() && r["data"].is_object());
+
+        for (bad, why) in [("{", "filter"), (r#"{"period":"year"}"#, "year"), (r#"{"period":"custom","from":"yesterday"}"#, "Dates"), (r#"{"period":"sometimes"}"#, "filter")] {
+            let err = e.report_json(bad).unwrap_err();
+            assert!(err.contains(why), "{err}");
+        }
+    }
+
+    /// With every kind of content shown, the lists about songs still hold only songs.
+    #[test]
+    fn track_lists_hold_only_tracks() {
+        // An episode listened to in 25 sittings on one day, and a song played 20 times the next day.
+        let mut recs: Vec<String> = Vec::new();
+        for i in 0..25 {
+            recs.push(format!(r#"{{"ts":"2021-05-01T{:02}:{:02}:00Z","ms_played":60000,"episode_name":"Fake Episode","episode_show_name":"Fake Show","skipped":false}}"#, 8 + i / 6, (i % 6) * 10));
+        }
+        for i in 0..20 {
+            recs.push(format!(r#"{{"ts":"2021-05-02T{:02}:{:02}:00Z","ms_played":60000,"master_metadata_track_name":"Fake Song","master_metadata_album_artist_name":"Fake Artist","skipped":false}}"#, 8 + i / 6, (i % 6) * 10));
+        }
+        let files = vec![("Streaming_History_Audio_0.json".to_string(), format!("[{}]", recs.join(",")).into_bytes())];
+        let mut e = Engine::load(&fx::zip_bytes(&files).unwrap()).unwrap();
+        let r = report(&mut e, r#"{"views":["tracks","skips"]}"#);
+        assert_eq!(r["filter"]["content"], "all");
+        assert_eq!(r["tracks"]["mostInOneDay"]["name"], "Fake Song");
+        assert_eq!(r["tracks"]["mostInOneDay"]["plays"], 20);
+        for list in [&r["tracks"]["onRepeat"], &r["skips"]["neverSkipped"]] {
+            assert_eq!(list["total"], 1, "{list}");
+            assert_eq!(list["rows"][0]["name"], "Fake Song");
+        }
+    }
+
+    #[test]
+    fn account_only_exports_leave_out_extended_views() {
+        let mut e = engine(false, true);
+        let r = report(&mut e, "{}");
+        assert_eq!(r["hasExtended"], false);
+        for v in ["skips", "shuffle", "devices", "countries", "offlinePrivate"] {
+            assert!(r.get(v).is_none(), "{v}");
+        }
+        assert!(r["tracks"]["byTime"]["rows"][0]["skipRate"].is_null());
+        assert_eq!(r["tracks"]["hasAlbums"], false);
+
+        let mut e = engine(true, false);
+        let r = report(&mut e, "{}");
+        assert!(r.get("library").is_none());
+        assert!(r["skips"].is_object());
+    }
+
+    #[test]
+    fn bad_files_get_a_plain_sentence() {
+        let secret = b"SECRET-CONTENT not a zip at all";
+        let err = Engine::load(secret).err().unwrap();
+        assert!(err.contains("could not be read as a zip") && !err.contains("SECRET"), "{err}");
+
+        let none = fx::zip_bytes(&[("notes/SECRET.txt".to_string(), secret.to_vec())]).unwrap();
+        let err = Engine::load(&none).err().unwrap();
+        assert!(err.contains("No Spotify streaming history") && !err.contains("SECRET"), "{err}");
+
+        // A file that is not JSON is rejected on its own; the reason names no content.
+        let mut files = fx::export_files(true, false, 50);
+        files.push(("x/Streaming_History_Audio_bad.json".to_string(), b"[{\"ts\": SECRET".to_vec()));
+        // A path that climbs out of the folder is never read.
+        files.push(("../../Streaming_History_Audio_out.json".to_string(), fx::extended_json(9, 10, fx::T2020).into_bytes()));
+        let mut e = Engine::load(&fx::zip_bytes(&files).unwrap()).unwrap();
+        let out = e.report_json(r#"{"views":["data"]}"#).unwrap();
+        assert!(!out.contains("SECRET"));
+        let r: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(r["data"]["filesRejected"], 2);
+        assert_eq!(r["data"]["streams"], 105);
+    }
+
+    /// Loads files the way the page's worker does: every file is listed, and
+    /// only the ones the engine asks for have their contents handed over.
+    fn folder(files: &[(String, Vec<u8>)]) -> Result<Engine, String> {
+        let mut folder = Folder::default();
+        let mut wanted = Vec::new();
+        for (path, bytes) in files {
+            if folder.list(path, bytes.len() as u64)? {
+                wanted.push((path, bytes));
+            }
+        }
+        for (path, bytes) in wanted {
+            folder.add(path, bytes.clone())?;
+        }
+        folder.finish()
+    }
+
+    #[test]
+    fn a_folder_gives_what_its_zip_gives() {
+        for (extended, account) in [(true, false), (false, true), (true, true)] {
+            let files = fx::export_files(extended, account, 400);
+            let mut from_zip = Engine::load(&fx::zip_bytes(&files).unwrap()).unwrap();
+            let mut from_folder = folder(&files).unwrap();
+            assert_eq!(from_zip.summary_json().unwrap(), from_folder.summary_json().unwrap());
+            for filter in ["{}", r#"{"timeZone":"Europe/Lisbon","period":"year","year":2021,"content":"music","artist":0,"playlist":0}"#] {
+                assert_eq!(from_zip.report_json(filter).unwrap(), from_folder.report_json(filter).unwrap(), "{extended} {account} {filter}");
+            }
+        }
+        // Both kinds in one folder are merged: each is there, and the views of both are filled.
+        let both = folder(&fx::export_files(true, true, 400)).unwrap().summary();
+        assert_eq!(both.kind, "both");
+        assert!(both.has_extended && both.has_account && both.has_library);
+    }
+
+    #[test]
+    fn folder_problems_get_a_plain_sentence() {
+        let secret = b"SECRET-CONTENT".to_vec();
+        // The wrong folder: nothing in it is streaming history.
+        let err = folder(&[("Holiday/SECRET.txt".to_string(), secret.clone()), ("Holiday/notes.json".to_string(), secret.clone())]).err().unwrap();
+        assert!(err.contains("No Spotify streaming history") && err.contains("2 files") && !err.contains("SECRET"), "{err}");
+        // An empty one.
+        assert!(folder(&[]).err().unwrap().contains("No Spotify streaming history"));
+        // Far too many files: stopped while listing, before any contents.
+        let mut f = Folder::default();
+        let err = (0..6000).find_map(|i| f.list(&format!("x/{i}.txt"), 1).err()).unwrap();
+        assert!(err.contains("too many files"), "{err}");
+        // Contents for a file the engine left out are refused.
+        let mut f = Folder::default();
+        assert!(!f.list("MyData/SearchQueries.json", 14).unwrap());
+        assert!(f.add("MyData/SearchQueries.json", secret.clone()).is_err());
+        assert!(f.add("MyData/StreamingHistory_music_0.json", secret).is_err());
+
+        // A broken file and an unsafe path are rejected on their own, as in a zip.
+        let mut files = fx::export_files(true, false, 50);
+        files.push(("x/Streaming_History_Audio_bad.json".to_string(), b"[{\"ts\": SECRET".to_vec()));
+        files.push(("../../Streaming_History_Audio_out.json".to_string(), fx::extended_json(9, 10, fx::T2020).into_bytes()));
+        let mut e = folder(&files).unwrap();
+        let out = e.report_json(r#"{"views":["data"]}"#).unwrap();
+        assert!(!out.contains("SECRET"));
+        let r: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(r["data"]["filesRejected"], 2);
+        assert_eq!(r["data"]["streams"], 105);
+    }
+
+    /// `cargo test -p spotify-stats-wasm --release -- --ignored --nocapture`
+    /// prints how long a large export takes natively.
+    #[test]
+    #[ignore = "timing run, not a check"]
+    fn timing_on_a_large_export() {
+        use std::time::Instant;
+        let zip = fx::zip_bytes(&fx::large_extended_files(300_000)).unwrap();
+        let t = Instant::now();
+        let mut e = Engine::load(&zip).unwrap();
+        let summary = e.summary_json().unwrap();
+        let load = t.elapsed();
+        let t = Instant::now();
+        let first = e.report_json(r#"{"timeZone":"Europe/Lisbon"}"#).unwrap();
+        let report = t.elapsed();
+        let t = Instant::now();
+        let again = e.report_json(r#"{"timeZone":"Europe/Lisbon","trackSearch":"song 3","views":["tracks"]}"#).unwrap();
+        let search = t.elapsed();
+        let s: Value = serde_json::from_str(&summary).unwrap();
+        println!("zip {} MB, {} streams, {} tracks", zip.len() >> 20, s["counts"]["streams"], s["counts"]["tracks"]);
+        println!("load {load:?}, full report {report:?} ({} KB of JSON), search in one view {search:?} ({} KB)", first.len() >> 10, again.len() >> 10);
+    }
+}

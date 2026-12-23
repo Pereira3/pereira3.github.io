@@ -1,0 +1,75 @@
+# cargo-deny: a list of network-capable crates the engine must not depend on.
+# Run by hand, after changing dependencies: cargo deny check bans
+#
+# Nothing runs this automatically (not the git hooks, not the deploy). What is
+# enforced on every build is the check in scripts/buildEngine.mjs, which fails
+# if the built engine imports anything from the browser beyond its two helpers.
+# This file is an extra, earlier warning on top of that.
+#
+# The engine must never open a network connection. Anything that speaks HTTP,
+# TLS or raw sockets is banned outright, and so are the crates that give a
+# WebAssembly module the browser's own network (see the end of the list).
+
+[graph]
+# What the website ships (the WebAssembly engine), and where the tests run.
+targets = [
+    "wasm32-unknown-unknown",
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+]
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+deny = [
+    { crate = "reqwest" },
+    { crate = "ureq" },
+    { crate = "hyper" },
+    { crate = "h2" },
+    { crate = "h3" },
+    { crate = "http" },
+    { crate = "isahc" },
+    { crate = "curl" },
+    { crate = "curl-sys" },
+    { crate = "attohttpc" },
+    { crate = "surf" },
+    { crate = "tokio" },
+    { crate = "mio" },
+    { crate = "socket2" },
+    { crate = "async-std" },
+    { crate = "async-net" },
+    { crate = "smol" },
+    { crate = "rustls" },
+    { crate = "native-tls" },
+    { crate = "openssl" },
+    { crate = "openssl-sys" },
+    { crate = "tungstenite" },
+    { crate = "quinn" },
+    { crate = "hickory-resolver" },
+    { crate = "trust-dns-resolver" },
+    { crate = "webbrowser" },
+    { crate = "sentry" },
+    { crate = "self_update" },
+    # In the browser, these two are the way to fetch, WebSocket, storage and the
+    # page itself. The engine uses wasm-bindgen alone, which reaches none of them.
+    { crate = "js-sys" },
+    { crate = "web-sys" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+
+[advisories]
+# Both were marked "unmaintained" in 2026: no known flaw, but no more fixes either.
+# They turn times into the visitor's time zone. Moving to jiff is the way out; until
+# then these two notices are accepted, and any real vulnerability still fails the check.
+ignore = [
+    { id = "RUSTSEC-2026-0543", reason = "chrono: unmaintained, no known vulnerability; replace with jiff" },
+    { id = "RUSTSEC-2026-0555", reason = "chrono-tz: unmaintained, no known vulnerability; replace with jiff" },
+]
+
+[licenses]
+# Permissive licences only: each lets the code be used in a public site.
+allow = ["MIT", "Apache-2.0", "MIT-0", "CC0-1.0", "Unlicense", "Zlib", "Unicode-3.0"]

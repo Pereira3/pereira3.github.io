@@ -1,23 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Outlet, useLocation } from "react-router";
-import { Menu } from "lucide-react";
 import { Sidebar } from "@/components/Sidebar/Sidebar";
 import styles from "@/components/Layout/Layout.module.css";
 
-const COLLAPSED_KEY = "sidebar-collapsed";
-
-// Remembers whether the visitor collapsed the sidebar last time.
-function readCollapsed(): boolean {
-	try {
-		return localStorage.getItem(COLLAPSED_KEY) === "true";
-	} catch {
-		return false;
-	}
-}
+// What the menu saved before it became a rail: whether it was collapsed and which of its
+// sections were folded. Nothing reads them any more, so they're cleared.
+const OLD_KEYS = ["sidebar-collapsed", "sidebar-folded", "menu-hidden"];
 
 export function Layout() {
-	const [collapsed, setCollapsed] = useState(readCollapsed);
-	const [mobileOpen, setMobileOpen] = useState(false);
 	const { pathname, state } = useLocation();
 	// Set by moves within a page, like opening a note, which shouldn't scroll.
 	const keepScroll =
@@ -25,11 +15,11 @@ export function Layout() {
 
 	useEffect(() => {
 		try {
-			localStorage.setItem(COLLAPSED_KEY, String(collapsed));
+			for (const key of OLD_KEYS) localStorage.removeItem(key);
 		} catch {
-			// Storage can be unavailable (private mode); the sidebar still works.
+			// Storage can be unavailable (private mode): then there's nothing to clear.
 		}
-	}, [collapsed]);
+	}, []);
 
 	// Start each page at the top.
 	useEffect(() => {
@@ -69,19 +59,9 @@ export function Layout() {
 		};
 	}, [pathname, keepScroll]);
 
-	// Escape closes the mobile menu.
-	useEffect(() => {
-		if (!mobileOpen) return;
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === "Escape") setMobileOpen(false);
-		};
-		window.addEventListener("keydown", onKeyDown);
-		return () => window.removeEventListener("keydown", onKeyDown);
-	}, [mobileOpen]);
-
 	return (
 		<div className={styles.shell}>
-			{/* For keyboard users: the first Tab shows it, and it jumps past the sidebar
+			{/* For keyboard users: the first Tab shows it, and it jumps past the menu
 			    to the page's content. Hidden otherwise. It moves focus itself rather
 			    than link to #main, which would change the address. */}
 			<a
@@ -94,33 +74,7 @@ export function Layout() {
 			>
 				Skip to content
 			</a>
-			<header className={styles.topBar}>
-				<button
-					type="button"
-					className={styles.menuButton}
-					onClick={() => setMobileOpen(true)}
-					aria-label="Open menu"
-					aria-controls="sidebar"
-					aria-expanded={mobileOpen}
-				>
-					<Menu size={22} aria-hidden="true" />
-				</button>
-			</header>
-
-			<Sidebar
-				collapsed={collapsed}
-				onToggleCollapsed={() => setCollapsed((value) => !value)}
-				mobileOpen={mobileOpen}
-				onCloseMobile={() => setMobileOpen(false)}
-			/>
-
-			{mobileOpen && (
-				<div
-					className={styles.scrim}
-					onClick={() => setMobileOpen(false)}
-					aria-hidden="true"
-				/>
-			)}
+			<Sidebar />
 
 			<p className="visually-hidden" role="status">
 				{announcement}

@@ -46,8 +46,7 @@
 	--sidebar-accent: var(--accent);
 	--sidebar-shadow: light-dark(rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.3));
 
-	--sidebar-width: 15rem;
-	--sidebar-width-collapsed: 4.5rem;
+	--sidebar-width: 5.25rem;
 	--speed: 220ms;
 }
 

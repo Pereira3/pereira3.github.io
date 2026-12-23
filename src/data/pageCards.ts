@@ -17,6 +17,7 @@ import { notes } from "@/data/notes";
 import { areYouHumanIntro, notFound, notesLead } from "@/data/pageLeads";
 import { profile } from "@/data/profile";
 import { pageIcons, projectIcon } from "@/data/projectIcons";
+import { sections } from "@/data/sections";
 import { steps } from "@/projects/AreYouHuman/steps";
 import { pageTitle } from "@/utils/pageTitle";
 
@@ -125,6 +126,12 @@ export function pageCards(): PageCard[] {
 			title: pageTitle("Account"),
 			image: icon(pageIcons.account),
 		},
+		...sections.map((section) => ({
+			path: `/${section.id}`,
+			title: pageTitle(section.title),
+			description: section.lead,
+			image: icon(section.icon),
+		})),
 		...integratedProjects.map((project) =>
 			projectCard(project, "integrated"),
 		),

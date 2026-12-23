@@ -23,7 +23,8 @@ type ProjectInfo = {
 	slug: string; // the page's address, /<slug>, for integrated and ongoing projects
 	title: string;
 	description?: string;
-	note?: string; // a side remark under the description (integrated projects only)
+	summary?: string; // what its tile says, shorter than its description (integrated projects only)
+	note?: string; // a side remark, shown from a "?" after the description (integrated projects only)
 	repoUrl?: string;
 	year?: number;
 	pushedAt?: string; // the last push, to the minute (see PortfolioRepo)
@@ -82,6 +83,7 @@ const fromRegistry: Project[] = Object.entries(registry)
 		slug: "", // set below
 		title: entry.title ?? titleFromName(id),
 		description: entry.description,
+		summary: entry.summary,
 		note: entry.note,
 		tags: (entry.technologies ?? []).map(topicLabel),
 		madeWithAi: entry.madeWithAi ?? false,
@@ -103,6 +105,10 @@ export const projects: Project[] = [...fromRegistry, ...fromGitHub].sort(
 const TAKEN = new Set<string>([
 	"notes",
 	"account",
+	// The sections' pages (see sections.ts).
+	"apps",
+	"projects",
+	"archive",
 	"assets",
 	"cards",
 	"index",

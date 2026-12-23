@@ -1,13 +1,19 @@
 # Browsers
 
 The browser is most likely the program you use the most on your PC.
-For me, the browser you install and the search engine you use are important choices.
+
+For me, the browser you install and the search engine you use are important choices. I highly advise you to install at least the uBlock Origin extension, to avoid the browser's built-in password manager if you can, as it's weaker and more prone to exploits, and, if privacy and usage data concern you, to use DuckDuckGo as your search engine instead of Google.
+
 If you're interested this link lists privacy features tested across many browsers: https://privacytests.org/
-I choose Gecko-based browsers (Firefox, ...) or Brave as Chromium-based, but debloated.
+If you'd like to know more about these privacy questions, this video from Proton explains them well: https://youtu.be/dUCYSYOJzB8
+
+The browser I used in the past, and still use in some cases, is Zen, a Gecko-based fork of Firefox and a good alternative if you want to avoid Google's Chromium-based browsers. My main browser and go-to today is Brave.
 
 
 ## Debloat Brave:
-Run this in PowerShell opened as administrator:
+Brave is a good Chromium-based choice for privacy, but it ships with extras most people don't need, like Rewards, Wallet, VPN and Leo AI.
+
+They can be turned off with the following commands, run in PowerShell opened as administrator:
 
 ```
 New-Item -Path "HKLM:\SOFTWARE\Policies\BraveSoftware\Brave" -Force | Out-Null

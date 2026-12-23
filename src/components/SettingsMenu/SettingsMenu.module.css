@@ -13,6 +13,8 @@
 	background: var(--surface);
 	color: var(--text);
 	box-shadow: 0 12px 32px var(--card-shadow-hover);
+	/* SettingsMenu caps its height to the window's. */
+	overflow-y: auto;
 }
 
 .fieldset {
@@ -110,6 +112,29 @@
 	flex: 1;
 }
 
+.hint {
+	padding: 0.25rem 0.625rem 0.375rem;
+	font-size: 0.8125rem;
+	color: var(--text-muted);
+}
+
+/* A checkbox as drawn here, for "Keep in the bar": filled while its entry is there. */
+.tick {
+	flex-shrink: 0;
+	display: grid;
+	place-items: center;
+	width: 1.25rem;
+	height: 1.25rem;
+	border: 1px solid var(--rule);
+	border-radius: 6px;
+}
+
+.option:has(:checked) .tick {
+	border-color: var(--text);
+	background: var(--text);
+	color: var(--surface);
+}
+
 .check {
 	flex-shrink: 0;
 }
@@ -117,6 +142,13 @@
 /* High contrast mode removes background colors, which show the chosen mode: outline it
    in the system's highlight color instead. */
 @media (forced-colors: active) {
+	.option:has(:checked) .tick {
+		forced-color-adjust: none;
+		border-color: Highlight;
+		background: Highlight;
+		color: HighlightText;
+	}
+
 	.mode:has(:checked) {
 		outline: 2px solid Highlight;
 		outline-offset: -2px;

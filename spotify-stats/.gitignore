@@ -1,0 +1,15 @@
+# The owner's Spotify export must never be in this repository (see CLAUDE.md).
+# It is kept outside the repo; these lines are only a safeguard.
+/data/
+Spotify Extended Streaming History/
+Spotify Account Data/
+MyData/
+my_spotify_data*/
+my_spotify_data*.zip
+Streaming_History_*.json
+StreamingHistory*.json
+endsong*.json
+
+# Rust
+/target/
+**/*.rs.bk

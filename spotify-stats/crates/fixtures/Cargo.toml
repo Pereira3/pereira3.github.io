@@ -1,0 +1,13 @@
+[package]
+name = "spotify-stats-fixtures"
+description = "Generates fake Spotify exports for tests and manual trials. Never derived from real data."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+zip.workspace = true
