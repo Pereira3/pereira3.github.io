@@ -13,7 +13,7 @@ The browser I used in the past, and still use in some cases, is Zen, a Gecko-bas
 ## Debloat Brave:
 Brave is a good Chromium-based choice for privacy, but it ships with extras most people don't need, like Rewards, Wallet, VPN and Leo AI.
 
-They can be turned off with the following commands, run in PowerShell opened as administrator:
+They can be turned off with the following commands. On Windows, run in PowerShell opened as administrator:
 
 ```
 New-Item -Path "HKLM:\SOFTWARE\Policies\BraveSoftware\Brave" -Force | Out-Null
@@ -29,10 +29,34 @@ Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\BraveSoftware\Brave" -Name "TorD
 These commands set Brave's policies, the settings companies use to manage browsers, to turn off its extras:
 Rewards, News, Talk, Sync, Wallet, VPN, the Leo AI chat and Tor windows.
 
+On Linux, run in a terminal:
+
+```
+sudo mkdir -p /etc/brave/policies/managed
+echo '{
+  "BraveRewardsDisabled": true,
+  "BraveWalletDisabled": true,
+  "BraveVPNDisabled": true,
+  "BraveAIChatEnabled": false,
+  "BraveNewsDisabled": true,
+  "BraveTalkDisabled": true,
+  "TorDisabled": true,
+  "BraveP3AEnabled": false,
+  "BraveStatsPingEnabled": false,
+  "BraveWebDiscoveryEnabled": false
+}' | sudo tee /etc/brave/policies/managed/debloat.json
+```
+The Linux list leaves Sync on and also turns off Brave's usage reports: P3A analytics, the daily stats ping and Web Discovery.
+
 
 ## Remove Policies:
+On Windows:
 ```
 Remove-Item -Path "HKLM:\SOFTWARE\Policies\BraveSoftware\Brave" -Recurse
+```
+On Linux:
+```
+sudo rm /etc/brave/policies/managed/debloat.json
 ```
 
 
