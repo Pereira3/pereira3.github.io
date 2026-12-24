@@ -8,6 +8,7 @@ import {
 	pct,
 } from "@/projects/SpotifyStats/format";
 import { ListLimit } from "@/projects/SpotifyStats/views/ListLimit";
+import type { PlaylistRow } from "@/projects/SpotifyStats/types";
 import type { ViewProps } from "@/projects/SpotifyStats/views/props";
 import { useShowPicked } from "@/projects/SpotifyStats/views/useShowPicked";
 import {
@@ -29,6 +30,9 @@ export function LibraryView({
 	loading,
 }: ViewProps<"library">) {
 	const { selected } = data;
+	// Columns that only some exports can fill.
+	const hasChanges = data.changes.months.length > 0;
+	const { hasFollowers } = data;
 	const [detailRef, expectDetail] = useShowPicked<HTMLElement>(
 		selected?.index,
 	);
@@ -130,6 +134,32 @@ export function LibraryView({
 							cell: (row) => dur(row.ms),
 							align: "end",
 						},
+						...(hasChanges
+							? [
+									{
+										header: "Added",
+										cell: (row: PlaylistRow) =>
+											num(row.added),
+										align: "end" as const,
+									},
+									{
+										header: "Removed",
+										cell: (row: PlaylistRow) =>
+											num(row.removed),
+										align: "end" as const,
+									},
+								]
+							: []),
+						...(hasFollowers
+							? [
+									{
+										header: "Followers",
+										cell: (row: PlaylistRow) =>
+											num(row.followers),
+										align: "end" as const,
+									},
+								]
+							: []),
 						{
 							// As Spotify wrote it; shown as a date when it is one.
 							header: "Last changed",
@@ -152,9 +182,15 @@ export function LibraryView({
 						ref={detailRef}
 						title={`Tracks in “${selected.name}”`}
 						note={
-							selected.tracks.total > 0
-								? `${count(selected.neverPlayed, "track")} of ${num(selected.tracks.total)} never played. Plays and time are over your whole history.`
-								: undefined
+							[
+								// The visitor's own words about it, as plain text.
+								selected.description &&
+									`“${selected.description}”`,
+								selected.tracks.total > 0 &&
+									`${count(selected.neverPlayed, "track")} of ${num(selected.tracks.total)} never played. Plays and time are over your whole history.`,
+							]
+								.filter(Boolean)
+								.join(" ") || undefined
 						}
 					>
 						<DataTable
@@ -253,20 +289,40 @@ export function LibraryView({
 				)
 			)}
 
-			{data.added.months.length > 0 && (
+			{hasChanges ? (
 				<Section
-					title="Tracks added to playlists, per month"
-					note="Every playlist together, by the date each track was added."
+					title="Tracks added and removed, per month"
+					note="Every playlist together, from the playlists' change histories: every track ever added, and the ones taken out again."
 				>
 					<BarChart
-						label="Tracks added to playlists per month"
-						labels={data.added.months.map(month)}
-						values={data.added.tracks}
+						label="Tracks added to and removed from playlists per month"
+						labels={data.changes.months.map(month)}
+						series={[
+							{ name: "Added", values: data.changes.added },
+							{ name: "Removed", values: data.changes.removed },
+						]}
 						unit="count"
 						labelTitle="Month"
-						valueTitle="Tracks added"
 					/>
 				</Section>
+			) : (
+				// Without a change history: the tracks still in the playlists, by the
+				// date each was added.
+				data.added.months.length > 0 && (
+					<Section
+						title="Tracks added to playlists, per month"
+						note="Every playlist together, by the date each track was added."
+					>
+						<BarChart
+							label="Tracks added to playlists per month"
+							labels={data.added.months.map(month)}
+							values={data.added.tracks}
+							unit="count"
+							labelTitle="Month"
+							valueTitle="Tracks added"
+						/>
+					</Section>
+				)
 			)}
 
 			{data.playlistCount > 1 && (

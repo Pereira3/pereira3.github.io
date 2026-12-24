@@ -101,29 +101,35 @@ pub struct Engine {
 /// How the export was given: the sentences name what the visitor picked.
 #[derive(Clone, Copy)]
 enum Source {
+    /// One zip, on its own.
     Zip,
+    /// Zips, folders or both, read as one export.
     Files,
+    /// A zip that is one of the things read as one export.
+    ZipAmong,
 }
 
 fn load_error(e: LoadError, source: Source) -> String {
     match (e, source) {
         (LoadError::Archive(ArchiveError::TooLarge(why)), Source::Zip) => format!("This file is too large to open here ({why})."),
-        (LoadError::Archive(ArchiveError::TooLarge(why)), Source::Files) => format!("This folder is too large to open here ({why})."),
+        (LoadError::Archive(ArchiveError::TooLarge(why)), Source::Files | Source::ZipAmong) => format!("What you picked is too large to open here ({why})."),
         (LoadError::Archive(ArchiveError::TooManyEntries(n)), Source::Zip) => format!("This zip holds too many files ({n}) to be a Spotify export."),
         // No number here: the count stops at the limit, so it is not the folder's.
-        (LoadError::Archive(ArchiveError::TooManyEntries(_)), Source::Files) => "This folder holds too many files to be a Spotify export. Pick the folder your Spotify zip unpacked to.".into(),
+        (LoadError::Archive(ArchiveError::TooManyEntries(_)), Source::Files | Source::ZipAmong) => "What you picked holds too many files to be a Spotify export. Pick the zips Spotify sent you, or the folders they unpack to.".into(),
         // The reader's own wording is left out: it is written for developers.
         (LoadError::Archive(ArchiveError::NotAZip(_)) | LoadError::Archive(ArchiveError::Io(_)), Source::Zip) => "This file could not be read as a zip. Pick the .zip Spotify sent you, as it was downloaded, or the folder it unpacks to.".into(),
+        (LoadError::Archive(ArchiveError::NotAZip(_) | ArchiveError::Io(_)), Source::ZipAmong) => "One of the zips could not be read as a zip. Pick the .zip files Spotify sent you, as they were downloaded, or the folders they unpack to.".into(),
         // The page gave contents the engine had not asked for. Nothing the visitor did.
         (LoadError::Archive(ArchiveError::NotAZip(_) | ArchiveError::Io(_)), Source::Files) | (LoadError::Archive(ArchiveError::NotAsked), _) => "This export could not be read. Reload the page and try again.".into(),
         (LoadError::NoHistory(r), Source::Zip) => format!("No Spotify streaming history was found in this zip ({} files looked at). Pick the .zip Spotify sent you, or the folder it unpacks to.", r.entries_total),
-        (LoadError::NoHistory(r), Source::Files) => format!("No Spotify streaming history was found in what you picked ({} files looked at). Pick the folder your Spotify zip unpacked to, or the zip itself.", r.entries_total),
+        (LoadError::NoHistory(r), Source::Files | Source::ZipAmong) => format!("No Spotify streaming history was found in what you picked ({} files looked at). Pick the zips Spotify sent you, or the folders they unpack to.", r.entries_total),
     }
 }
 
-/// An unpacked export on its way in: the page lists every file, then hands
-/// over the contents of the ones the engine asked for. See `core::load::Files`
-/// for the rules, which are a zip's.
+/// An export on its way in piece by piece: zips, and the files of unpacked
+/// folders, read together as one export. The page lists every separate file,
+/// then hands over each zip and the contents of the files the engine asked
+/// for. See `core::load::Files` for the rules, which are a single zip's.
 #[derive(Default)]
 pub struct Folder {
     files: spotify_stats_core::Files,
@@ -139,6 +145,11 @@ impl Folder {
     /// The contents of a file `list` answered `true` for.
     pub fn add(&mut self, path: &str, bytes: Vec<u8>) -> Result<(), String> {
         self.files.add(path, bytes).map_err(|e| load_error(e, Source::Files))
+    }
+
+    /// A whole zip, as one of the pieces.
+    pub fn add_zip(&mut self, bytes: &[u8]) -> Result<(), String> {
+        self.files.add_zip(bytes).map_err(|e| load_error(e, Source::ZipAmong))
     }
 
     pub fn finish(self) -> Result<Engine, String> {
@@ -657,11 +668,25 @@ mod tests {
             secret("SearchQueries.json", r#"[{"platform":"ANDROID","searchQuery":"MARK-query","searchTime":"2021-03-04"}]"#),
             secret("Inferences.json", r#"{"inferences":["MARK-inference"]}"#),
             secret("Follow.json", r#"{"userIsFollowing":["MARK-friend"]}"#),
-            secret("Playlist1.json", r#"{"playlists":[{"name":"Mix","lastModifiedDate":"2021-02-01","description":"MARK-description","numberOfFollowers":3,"collaborators":["MARK-friend"],"items":[{"track":{"trackName":"Song","artistName":"Artist","albumName":"Album","trackUri":"spotify:track:MARK-uri"},"episode":null,"localTrack":{"uri":"MARK-local"},"addedDate":"2021-01-01"}]}]}"#),
+            secret("UserAttributes.json", r#"{"username":"MARK-user","email":"MARK-mail@example.com","birthdate":"MARK-birth","gender":"MARK-gender"}"#),
+            secret("Identifiers.json", r#"{"identifierType":"email","identifierValue":"MARK-mail@example.com"}"#),
+            secret("DuoNewFamily.json", r#"{"address":"MARK-address"}"#),
+            secret("MessageData.json", r#"{"spotify:chat:MARK-chat":{"members":["MARK-friend"],"messages":[{"from":"MARK-friend","message":"MARK-message"}]}}"#),
+            secret("Wrapped2025.json", r#"{"topArtists":{"topArtistUris":["spotify:artist:MARK-uri"]},"listeningAge":{"listeningAge":99}}"#),
+            secret("YourSoundCapsule.json", r#"{"stats":[{"date":"2021-01-01","topTracks":[{"name":"MARK-capsule"}]}]}"#),
+            secret("AdsIdentitySecondPartyIdentifiers.json", r#"{"ids":[{"identifier":"MARK-ads"}]}"#),
+            secret("UserPrompts.json", r#"{"message":"MARK-prompt"}"#),
+            // Read: the artists Spotify sorts the listener into segments for.
+            secret("Marquee.json", r#"[{"artistName":"Artist","segment":"Super Listeners","listenerId":"MARK-id"}]"#),
+            secret("Playlist1.json", r#"{"playlists":[{"name":"Mix","lastModifiedDate":"2021-02-01","description":"My own words about it","numberOfFollowers":3,"collaborators":["MARK-friend"],"history":[{"timestamp":"2021-01-05T10:00Z","author":"MARK-author","operations":[{"kind":"remove","items":[{"track":{"trackName":"MARK-removed","artistName":"MARK-removed","albumName":"MARK-removed","trackUri":"spotify:track:MARK-uri"}}]},{"kind":"add","items":[{"episode":{"episodeName":"MARK-episode","showName":"MARK-show","episodeUri":"MARK-uri"}},{"localTrack":{"uri":"MARK-local"}}]},{"kind":"update_list_attributes","changedAttributes":["MARK-attribute"]}]}],"items":[{"track":{"trackName":"Song","artistName":"Artist","albumName":"Album","trackUri":"spotify:track:MARK-uri"},"episode":null,"localTrack":{"uri":"MARK-local"},"addedDate":"2021-01-01"}]}]}"#),
         ];
         let mut e = Engine::load(&fx::zip_bytes(&files).unwrap()).unwrap();
         let out = format!("{}{}", e.summary_json().unwrap(), e.report_json(r#"{"limit":1000,"playlist":0,"artist":0}"#).unwrap());
         assert!(out.contains("\"name\":\"Mix\"") && out.contains("Phone-1"), "the export was read");
+        // A playlist's description and its counts of changed tracks are shown (the
+        // episode and the local file that were added are not tracks), and the
+        // segments; who changed a playlist, and what was added or removed, never.
+        assert!(out.contains("My own words about it") && out.contains("\"added\":0,\"removed\":1") && out.contains("Super Listeners"), "{out}");
         for secret in ["MARK", "198.51.100", "2001:db8", "example.com", "spotify:"] {
             assert!(!out.contains(secret), "{secret} leaked");
         }
@@ -836,6 +861,52 @@ mod tests {
         assert_eq!(r["data"]["filesRejected"], 1);
         // The account data names no albums, and the broken file's one doesn't count.
         assert_eq!(r["tracks"]["hasAlbums"], false);
+    }
+
+    /// Spotify sends the account data and the extended history apart: two
+    /// zips, opened together, are one export.
+    #[test]
+    fn two_zips_open_as_one_export() {
+        let zip = |extended: bool, account: bool| fx::zip_bytes(&fx::export_files(extended, account, 300)).unwrap();
+        let mut both = Folder::default();
+        both.add_zip(&zip(true, false)).unwrap();
+        both.add_zip(&zip(false, true)).unwrap();
+        let mut e = both.finish().unwrap();
+        assert_eq!(e.summary_json().unwrap(), Engine::load(&zip(true, true)).unwrap().summary_json().unwrap());
+
+        let r = report(&mut e, r#"{"views":["discovery","library","data"],"playlist":0}"#);
+        // The listener segments, the most engaged first, with the period's listening.
+        let segments = r["discovery"]["segments"].as_array().unwrap();
+        assert_eq!(segments.iter().map(|s| s["name"].as_str().unwrap()).collect::<Vec<_>>(), ["Super Listeners", "Light listeners", "Previously Active Listeners"]);
+        assert_eq!(segments.iter().map(|s| (s["artists"].as_u64().unwrap(), s["heard"].as_u64().unwrap())).collect::<Vec<_>>(), [(1, 1), (2, 2), (1, 0)]);
+        assert_eq!(segments[0]["rows"]["rows"][0]["name"], "Artist 01");
+        assert!(segments[0]["rows"]["rows"][0]["ms"].as_u64().unwrap() > 0 && segments[0]["ms"] == segments[0]["rows"]["rows"][0]["ms"]);
+        assert_eq!(segments[2]["rows"]["rows"][0], serde_json::json!({"name": "Nobody", "ms": 0, "plays": 0, "last": null}));
+        // The playlists' change history.
+        let l = &r["library"];
+        assert_eq!(l["changes"], serde_json::json!({"months": ["2021-01", "2021-02"], "added": [4, 3], "removed": [0, 1]}));
+        assert_eq!((&l["playlists"]["rows"][0]["followers"], &l["playlists"]["rows"][0]["added"], &l["playlists"]["rows"][0]["removed"]), (&serde_json::json!(2), &serde_json::json!(7), &serde_json::json!(1)));
+        assert_eq!(l["selected"]["description"], "A fake description");
+        assert_eq!((&r["data"]["playlistsMerged"], &r["data"]["librariesReplaced"], &r["data"]["segmentsReplaced"]), (&serde_json::json!(0), &serde_json::json!(0), &serde_json::json!(0)));
+
+        // The same account data twice: its playlist is kept once, and said so.
+        let mut twice = Folder::default();
+        twice.add_zip(&zip(false, true)).unwrap();
+        twice.add_zip(&zip(false, true)).unwrap();
+        let mut e = twice.finish().unwrap();
+        let r = report(&mut e, r#"{"views":["data","library"]}"#);
+        assert_eq!((&r["data"]["playlistsMerged"], &r["library"]["playlistCount"]), (&serde_json::json!(1), &serde_json::json!(1)));
+        assert_eq!((&r["data"]["librariesReplaced"], &r["data"]["segmentsReplaced"], &r["library"]["hasFollowers"]), (&serde_json::json!(1), &serde_json::json!(1), &serde_json::json!(true)));
+
+        // A zip among them that can't be read ends the load, with a sentence that names no content.
+        let mut bad = Folder::default();
+        bad.add_zip(&zip(true, false)).unwrap();
+        let err = bad.add_zip(b"SECRET-CONTENT not a zip at all").unwrap_err();
+        assert!(err.contains("One of the zips") && !err.contains("SECRET"), "{err}");
+        let mut none = Folder::default();
+        none.add_zip(&fx::zip_bytes(&[("notes/SECRET.txt".to_string(), b"x".to_vec())]).unwrap()).unwrap();
+        let err = none.finish().err().unwrap();
+        assert!(err.contains("No Spotify streaming history") && err.contains("what you picked") && !err.contains("SECRET"), "{err}");
     }
 
     /// Loads files the way the page's worker does: every file is listed, and

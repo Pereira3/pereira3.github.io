@@ -1,11 +1,11 @@
 // Talks to the Spotify Stats engine, which runs in a worker (see engineWorker.ts).
-// The export never leaves the visitor's device: the zip's bytes, or the handles to an
-// unpacked export's files, go from the page to the worker, and only the numbers and
-// names the screens show come back.
+// The export never leaves the visitor's device: handles to its zips and to the files of
+// its unpacked folders go from the page to the worker, and only the numbers and names
+// the screens show come back.
 import type {
 	EngineReply,
 	EngineRequest,
-	ExportFile,
+	ExportSources,
 	Report,
 	ReportFilter,
 	Summary,
@@ -13,8 +13,7 @@ import type {
 
 // What each kind of request sends, besides its id.
 type Call =
-	| { type: "load"; bytes: ArrayBuffer }
-	| { type: "loadFolder"; files: ExportFile[] }
+	| ({ type: "load" } & ExportSources)
 	| { type: "report"; filter: ReportFilter };
 
 type Waiting = {
@@ -91,7 +90,7 @@ function start(): Worker {
 	return started;
 }
 
-function call<Result>(request: Call, transfer: Transferable[] = []) {
+function call<Result>(request: Call) {
 	return new Promise<Result>((resolve, reject) => {
 		worker ??= start();
 		const id = nextId++;
@@ -101,33 +100,29 @@ function call<Result>(request: Call, transfer: Transferable[] = []) {
 		});
 		const message: EngineRequest = { id, ...request };
 		try {
-			worker.postMessage(message, transfer);
+			worker.postMessage(message);
 		} catch {
-			// What was picked couldn't be handed over (a buffer that was already given
-			// away).
+			// What was picked couldn't be handed over.
 			waiting.delete(id);
 			reject(new Error("This couldn't be opened. Pick it again."));
 		}
 	});
 }
 
-// Reads an export from the bytes of the zip Spotify sent (for example
-// `await file.arrayBuffer()`). The bytes are handed over, not copied: the buffer is
-// empty afterwards. Opening another export replaces the first.
+// Reads an export: the zips Spotify sent, the folders they unpack to (every file under
+// them, each with its path), or both, as one export. Only handles are handed over. The
+// worker reads each zip, shows the engine every separate file's path and size, and
+// reads the contents of the files the engine asks for (the streaming history,
+// playlists, library and listener segments), one at a time. No other file is read.
+// Opening another export replaces the first.
 // Rejects with an Error whose message can be shown as it is.
-export function loadExport(bytes: ArrayBuffer): Promise<Summary> {
+export function loadExport(sources: ExportSources): Promise<Summary> {
 	crashed = null;
-	return call<Summary>({ type: "load", bytes }, [bytes]);
-}
-
-// Reads an export that was unpacked: every file of the folder the visitor picked, with
-// its path inside it. Only handles are handed over. The worker shows the engine every
-// path and size, and reads the contents of the files the engine asks for (the
-// streaming history, playlists and library), one at a time. No other file is read.
-// Opening another export replaces the first. Rejects like loadExport.
-export function loadExportFolder(files: ExportFile[]): Promise<Summary> {
-	crashed = null;
-	return call<Summary>({ type: "loadFolder", files });
+	return call<Summary>({
+		type: "load",
+		zips: sources.zips,
+		files: sources.files,
+	});
 }
 
 // Every stat for a filter. Needs an export loaded first. Asking again with the same

@@ -370,7 +370,9 @@ function pageCardFiles(define: Record<string, string>): Plugin {
 							file,
 							page.replace(
 								"</head>",
-								`\t${cardTags(card, image)}\n\t</head>`,
+								// A function, so a "$" in a title or description is
+								// kept as it is instead of being read as a pattern.
+								() => `\t${cardTags(card, image)}\n\t</head>`,
 							),
 						);
 					}

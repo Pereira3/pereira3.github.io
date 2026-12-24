@@ -298,7 +298,7 @@ pub fn build(ds: &Dataset, lib: &LibraryStats, s: &Stats, x: &Extras, filter: Fi
         tracks: want(ViewId::Tracks).then(|| tracks(&c)),
         podcasts: want(ViewId::Podcasts).then(|| podcasts(&c)),
         timeline: want(ViewId::Timeline).then(|| timeline(&c)),
-        discovery: want(ViewId::Discovery).then(|| discovery(&c)),
+        discovery: want(ViewId::Discovery).then(|| discovery(&c, lib)),
         records: want(ViewId::Records).then(|| records(&c)),
         mixes: want(ViewId::Mixes).then(|| mixes(&c)),
         skips: want(ViewId::Skips).then(|| skips(&c)),
@@ -1123,6 +1123,69 @@ pub struct Discovery {
     pub comebacks: List<ComebackRow>,
     pub loyal: List<LoyalRow>,
     pub one_day: List<OneDayRow>,
+    /// Empty when the export doesn't say.
+    pub segments: Vec<Segment>,
+}
+
+#[derive(Serialize)]
+pub struct SegmentArtist {
+    pub name: String,
+    pub ms: u64,
+    pub plays: u32,
+    pub last: Option<String>,
+}
+
+/// One of the groups Spotify sorts a listener into, artist by artist
+/// ("Super Listeners", "Light listeners", ...), with the listening the period
+/// has for its artists.
+#[derive(Serialize)]
+pub struct Segment {
+    pub name: String,
+    /// How many artists Spotify puts the listener in this segment for.
+    pub artists: usize,
+    /// How many of them were played in the period, and for how long.
+    pub heard: usize,
+    pub ms: u64,
+    /// Its artists, the most listened in the period first.
+    pub rows: List<SegmentArtist>,
+}
+
+/// Spotify's segments from the most engaged to the least, as its names read.
+/// A name not listed here comes after these.
+const SEGMENT_ORDER: [&str; 4] = ["super listeners", "moderate listeners", "light listeners", "previously active listeners"];
+
+fn segments(c: &Cx, lib: &LibraryStats) -> Vec<Segment> {
+    let (ds, s) = (c.ds, c.s);
+    let mut per: Vec<Vec<usize>> = vec![Vec::new(); ds.segment_names.len()];
+    for (i, (_, segment)) in ds.segments.iter().enumerate() {
+        if let Some(of) = per.get_mut(*segment as usize) {
+            of.push(i);
+        }
+    }
+    // What the period has for an artist of the list: (ms, plays, last day).
+    let heard = |i: usize| lib.segment_groups.get(i).and_then(|g| s.groups.get(*g as usize)).filter(|a| a.records > 0).map(|a| (a.ms, a.plays, a.last));
+    let mut order: Vec<usize> = (0..per.len()).collect();
+    order.sort_by_key(|n| {
+        let name = ds.segment_names[*n].to_lowercase();
+        (SEGMENT_ORDER.iter().position(|known| *known == name).unwrap_or(SEGMENT_ORDER.len()), per[*n].len(), *n)
+    });
+    order
+        .into_iter()
+        .map(|n| {
+            let mut of = std::mem::take(&mut per[n]);
+            of.sort_by(|a, b| heard(*b).map(|h| h.0).cmp(&heard(*a).map(|h| h.0)).then_with(|| ds.segments[*a].0.cmp(&ds.segments[*b].0)));
+            Segment {
+                name: ds.segment_names[n].clone(),
+                artists: of.len(),
+                heard: of.iter().filter(|i| heard(**i).is_some()).count(),
+                ms: of.iter().filter_map(|i| heard(*i)).map(|h| h.0).sum(),
+                rows: list(&of, c.o.limit, |i| {
+                    let h = heard(i);
+                    SegmentArtist { name: ds.segments[i].0.clone(), ms: h.map_or(0, |h| h.0), plays: h.map_or(0, |h| h.1), last: h.and_then(|h| date(h.2)) }
+                }),
+            }
+        })
+        .collect()
 }
 
 /// An artist counts as dropped after this many plays and a year of silence,
@@ -1131,7 +1194,7 @@ const DROPPED_PLAYS: u32 = 20;
 const COMEBACK_DAYS: u32 = 180;
 const ONE_DAY_PLAYS: u32 = 5;
 
-fn discovery(c: &Cx) -> Discovery {
+fn discovery(c: &Cx, lib: &LibraryStats) -> Discovery {
     let (s, ds, x, o) = (c.s, c.ds, c.x, c.o);
     // The artists these lists are about: music, unless the filter asks for
     // podcasts or audiobooks, whose shows and titles then take their place.
@@ -1178,6 +1241,7 @@ fn discovery(c: &Cx) -> Discovery {
         }),
         loyal: list(&loyal, o.limit, |g| LoyalRow { name: c.group(g), months: x.group_months[g as usize], days: x.group_days[g as usize], ms: agg(g).ms, first: date(agg(g).first), last: date(agg(g).last) }),
         one_day: list(&one_day, o.limit, |g| OneDayRow { name: c.group(g), day: day(agg(g).first), plays: agg(g).plays, ms: agg(g).ms }),
+        segments: segments(c, lib),
     }
 }
 
@@ -1739,6 +1803,10 @@ pub struct PlaylistRow {
     pub ms: u64,
     pub plays: u32,
     pub last_modified: String,
+    pub followers: u32,
+    /// Tracks added and removed over time, from its change history.
+    pub added: u32,
+    pub removed: u32,
 }
 
 #[derive(Serialize)]
@@ -1764,6 +1832,7 @@ pub struct NameCount {
 pub struct PlaylistDetail {
     pub index: usize,
     pub name: String,
+    pub description: String,
     pub never_played: usize,
     /// The artists with the most tracks in it, at most ten.
     pub artists: Vec<NameCount>,
@@ -1794,6 +1863,15 @@ pub struct Overlap {
 pub struct Added {
     pub months: Vec<String>,
     pub tracks: Vec<u32>,
+}
+
+/// Tracks added to and removed from playlists, one of each per month. Empty
+/// when the export has no change history.
+#[derive(Serialize)]
+pub struct Changes {
+    pub months: Vec<String>,
+    pub added: Vec<u32>,
+    pub removed: Vec<u32>,
 }
 
 #[derive(Serialize)]
@@ -1840,6 +1918,9 @@ pub struct Library {
     pub shared: List<SharedTrack>,
     pub overlaps: Vec<Overlap>,
     pub added: Added,
+    pub changes: Changes,
+    /// Whether any playlist, listed here or not, has a follower.
+    pub has_followers: bool,
     pub playlist_artists: List<PlaylistArtist>,
     pub unsaved: List<UnsavedTrack>,
 }
@@ -1861,6 +1942,7 @@ fn playlist_detail(c: &Cx, lib: &LibraryStats, index: usize) -> Option<PlaylistD
     Some(PlaylistDetail {
         index,
         name: p.name.clone(),
+        description: p.description.clone(),
         never_played: stats.iter().filter(|st| st.0 == 0).count(),
         artists: artists.into_iter().take(10).map(|(name, tracks)| NameCount { name: name.to_string(), tracks }).collect(),
         added_years: years.into_iter().map(|(y, tracks)| NameCount { name: y.to_string(), tracks }).collect(),
@@ -1891,7 +1973,19 @@ fn library(c: &Cx, lib: &LibraryStats) -> Library {
         hidden_artists: l.banned_artists,
         playlists: list(&all, o.limit, |i| {
             let (p, st) = (&ds.playlists[i], &lib.playlists[i]);
-            PlaylistRow { index: i, name: p.name.clone(), tracks: st.tracks, played: st.played, artists: st.artists, ms: st.ms, plays: st.plays, last_modified: p.last_modified.clone() }
+            PlaylistRow {
+                index: i,
+                name: p.name.clone(),
+                tracks: st.tracks,
+                played: st.played,
+                artists: st.artists,
+                ms: st.ms,
+                plays: st.plays,
+                last_modified: p.last_modified.clone(),
+                followers: p.followers,
+                added: p.changes.iter().fold(0, |n, c| n.saturating_add(c.added)),
+                removed: p.changes.iter().fold(0, |n, c| n.saturating_add(c.removed)),
+            }
         }),
         selected: o.playlist.and_then(|i| playlist_detail(c, lib, i)),
         saved: list(&saved, o.limit, |i| {
@@ -1907,6 +2001,12 @@ fn library(c: &Cx, lib: &LibraryStats) -> Library {
             Overlap { a: ds.playlists[*a as usize].name.clone(), b: ds.playlists[*b as usize].name.clone(), shared: *shared, share: ratio(*shared, smaller).min(1.0) }
         }).collect(),
         added: Added { months: (0..lib.added_per_month.len() as i32).map(|i| month(lib.added_first_month + i)).collect(), tracks: lib.added_per_month.clone() },
+        has_followers: ds.playlists.iter().any(|p| p.followers > 0),
+        changes: Changes {
+            months: (0..lib.changes_per_month.len() as i32).map(|i| month(lib.changes_first_month + i)).collect(),
+            added: lib.changes_per_month.iter().map(|c| c.0).collect(),
+            removed: lib.changes_per_month.iter().map(|c| c.1).collect(),
+        },
         playlist_artists: List { total: lib.playlist_artists.len(), rows: lib.playlist_artists.iter().take(o.limit).map(|(name, tracks, playlists)| PlaylistArtist { name: name.clone(), tracks: *tracks, playlists: *playlists }).collect() },
         unsaved: List { total: lib.unsaved.len(), rows: lib.unsaved.iter().take(o.limit).map(|(i, ms, plays)| UnsavedTrack { name: ds.item_name(*i).to_string(), artist: c.item_artist(*i as usize), ms: *ms, plays: *plays }).collect() },
     }
@@ -1941,6 +2041,14 @@ pub struct Data {
     pub bad_records: u32,
     /// Streams left out because the most the app keeps was reached.
     pub over_limit: u32,
+    /// Playlists left out because another export opened with this one has the
+    /// same one, changed more recently.
+    pub playlists_merged: u32,
+    /// Library files and listener-segment files read beyond the first of each,
+    /// when several exports were opened together: the last one read is the one
+    /// shown.
+    pub libraries_replaced: usize,
+    pub segments_replaced: usize,
     pub zero_ms: u32,
     pub no_content: u32,
     pub files: Vec<FileRow>,
@@ -1963,6 +2071,8 @@ pub fn file_counts(ds: &Dataset) -> (usize, usize, usize) {
 fn data(ds: &Dataset) -> Data {
     let r = &ds.report;
     let (files_read, files_ignored, files_rejected) = file_counts(ds);
+    // Files read as this kind, whole or in part.
+    let read_as = |kind: &str| r.files.iter().filter(|f| matches!(&f.status, FileStatus::Read(label) if label.split(',').next() == Some(kind))).count();
     Data {
         kind: export_kind(ds),
         streams: ds.plays.len(),
@@ -1976,6 +2086,9 @@ fn data(ds: &Dataset) -> Data {
         overlap_dropped: r.account_overlap_dropped,
         bad_records: r.bad_records,
         over_limit: r.over_limit,
+        playlists_merged: r.playlists_merged,
+        libraries_replaced: read_as("library").saturating_sub(1),
+        segments_replaced: read_as("listener segments").saturating_sub(1),
         zero_ms: r.zero_ms,
         no_content: r.no_content,
         files: r

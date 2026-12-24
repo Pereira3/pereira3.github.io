@@ -144,7 +144,23 @@ pub fn playlist_json() -> String {
             t + 1
         );
     }
-    format!(r#"{{"playlists":[{{"name":"Fake playlist","lastModifiedDate":"2021-02-01","items":[{items}],"description":null,"numberOfFollowers":0}}]}}"#)
+    // The change history as Spotify writes it: who changed what, and when. Seven
+    // tracks were added over two months and one of them was taken out again.
+    let track = |t: u32| format!(r#"{{"track":{{"trackName":"Song 3-{t}","artistName":"Artist 03","albumName":"Album 3-0","trackUri":"spotify:track:fake03{t:02}"}}}}"#);
+    let added = |from: u32, to: u32| (from..to).map(track).collect::<Vec<_>>().join(",");
+    let history = format!(
+        r#"[{{"timestamp":"2021-01-01T10:00Z","author":"fake-user","operations":[{{"kind":"add","items":[{}]}}]}},{{"timestamp":"2021-02-01T09:30Z","author":"fake-user","operations":[{{"kind":"add","items":[{}]}},{{"kind":"remove","items":[{}]}},{{"kind":"update_list_attributes","changedAttributes":["description"]}}]}}]"#,
+        added(0, 4),
+        added(4, 7),
+        track(6)
+    );
+    format!(r#"{{"playlists":[{{"name":"Fake playlist","lastModifiedDate":"2021-02-01","collaborators":[],"items":[{items}],"description":"A fake description","numberOfFollowers":2,"history":{history}}}]}}"#)
+}
+
+/// `Marquee.json`: the segment Spotify puts the listener in, artist by artist.
+/// Three artists of the fake history and one it never plays.
+pub fn marquee_json() -> String {
+    r#"[{"artistName":"Artist 01","segment":"Super Listeners"},{"artistName":"Artist 02","segment":"Light listeners"},{"artistName":"Artist 03","segment":"Light listeners"},{"artistName":"Nobody","segment":"Previously Active Listeners"}]"#.to_string()
 }
 
 pub fn library_json() -> String {
@@ -171,6 +187,7 @@ pub fn export_files(extended: bool, account: bool, records_per_file: usize) -> V
         files.push((format!("{d}/StreamingHistory_music_0.json"), account_json(4, records_per_file, T2022).into_bytes()));
         files.push((format!("{d}/Playlist1.json"), playlist_json().into_bytes()));
         files.push((format!("{d}/YourLibrary.json"), library_json().into_bytes()));
+        files.push((format!("{d}/Marquee.json"), marquee_json().into_bytes()));
         files.push((format!("{d}/SearchQueries.json"), br#"[{"searchQuery":"fake"}]"#.to_vec()));
         files.push((format!("{d}/Userdata.json"), br#"{"username":"fake"}"#.to_vec()));
     }

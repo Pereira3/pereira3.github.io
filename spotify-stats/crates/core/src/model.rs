@@ -100,6 +100,20 @@ pub struct Playlist {
     pub name: String,
     pub last_modified: String,
     pub tracks: Vec<LibTrack>,
+    pub description: String,
+    pub followers: u32,
+    /// From the playlist's change history: tracks added and removed, per month
+    /// (year * 12 + month0), oldest first. Empty when the export has none.
+    pub changes: Vec<MonthChanges>,
+    /// Where its file was: see `archive::Entry::source`.
+    pub source: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MonthChanges {
+    pub month: i32,
+    pub added: u32,
+    pub removed: u32,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -147,6 +161,9 @@ pub struct LoadReport {
     pub bad_records: u32,
     /// Stream records left out because the cap on stored plays was reached.
     pub over_limit: u32,
+    /// Playlists left out because another export opened with this one has the
+    /// same playlist, changed more recently.
+    pub playlists_merged: u32,
     pub zero_ms: u32,
     pub no_content: u32,
     pub entries_total: u32,
@@ -164,6 +181,10 @@ pub struct Dataset {
     pub reasons: Vec<String>,
     pub playlists: Vec<Playlist>,
     pub library: Library,
+    /// The artists Spotify sorts the listener into a segment for, each with
+    /// its segment's index in `segment_names`.
+    pub segments: Vec<(String, u8)>,
+    pub segment_names: Vec<String>,
     pub report: LoadReport,
     pub has_extended: bool,
     pub has_account: bool,

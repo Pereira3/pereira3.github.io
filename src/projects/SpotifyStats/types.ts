@@ -33,8 +33,8 @@ export type ViewId =
 	| "library"
 	| "data";
 
-// Which export was opened: the extended streaming history, the account data, or both
-// in one zip or folder.
+// Which export was opened: the extended streaming history, the account data, or both,
+// in one zip or folder or in several opened together.
 export type ExportKind = "extended" | "account" | "both";
 
 // ---- What loading an export answers with ----------------------------------------
@@ -643,6 +643,28 @@ export type Discovery = {
 	}>;
 	// Artists played 5 times or more on a single day and never again.
 	oneDay: List<{ name: string; day: string; plays: number; ms: number }>;
+	// The groups Spotify sorts the listener into, artist by artist (Marquee.json in
+	// the account data), from the most engaged to the least. Empty when the export
+	// doesn't have that file.
+	segments: Segment[];
+};
+
+export type Segment = {
+	// As Spotify writes it: "Super Listeners", "Light listeners", …
+	name: string;
+	// Artists Spotify puts the listener in this segment for, how many of them were
+	// played in the period, and for how long.
+	artists: number;
+	heard: number;
+	ms: number;
+	// Its artists, the most listened in the period first. `last` is null for one
+	// with no stream in the period.
+	rows: List<{
+		name: string;
+		ms: number;
+		plays: number;
+		last: string | null;
+	}>;
 };
 
 // A stream and when it started ("YYYY-MM-DD HH:MM", local time).
@@ -879,6 +901,11 @@ export type PlaylistRow = {
 	plays: number;
 	// The date Spotify gives, as written in the export.
 	lastModified: string;
+	followers: number;
+	// Tracks added to it and taken out of it over time, from its change history
+	// (0 and 0 without one). Episodes and local files aren't counted.
+	added: number;
+	removed: number;
 };
 
 export type Library = {
@@ -904,6 +931,8 @@ export type Library = {
 	selected: {
 		index: number;
 		name: string;
+		// What the visitor wrote about it; "" when nothing.
+		description: string;
 		// Tracks of it that were never played.
 		neverPlayed: number;
 		// The artists with the most tracks in it (at most ten), and the tracks added
@@ -943,6 +972,11 @@ export type Library = {
 	// Tracks added to playlists per month, from the first month with a date to the
 	// last, gaps included. Both empty when the export gives no dates.
 	added: { months: string[]; tracks: number[] };
+	// Tracks added to and taken out of playlists per month, from the playlists' change
+	// histories, gaps included. All empty when the export has no history.
+	changes: { months: string[]; added: number[]; removed: number[] };
+	// Whether any playlist, listed in `playlists` or not, has a follower.
+	hasFollowers: boolean;
 	// Artists by how many different tracks of theirs are in playlists.
 	playlistArtists: List<{ name: string; tracks: number; playlists: number }>;
 	// Tracks played 10 times or more that are in no playlist and not saved, most
@@ -951,7 +985,7 @@ export type Library = {
 };
 
 // ---- Your data -------------------------------------------------------------------------
-// What was read from the zip or folder. About the whole export.
+// What was read from the zips and folders opened. About the whole export.
 
 export type FileRow = {
 	// The file's name with its folder, shortened.
@@ -975,7 +1009,7 @@ export type Data = {
 	filesRead: number;
 	filesIgnored: number;
 	filesRejected: number;
-	// Entries in the zip (folders included), or files in the folder.
+	// Entries in the zips (folders included) plus the files in the folders.
 	entriesTotal: number;
 	// Identical records removed.
 	duplicatesRemoved: number;
@@ -985,12 +1019,19 @@ export type Data = {
 	badRecords: number;
 	// Streams left out because the most the engine keeps (5,000,000) was reached.
 	overLimit: number;
+	// Playlists left out because another export opened with this one has the same
+	// playlist, changed more recently.
+	playlistsMerged: number;
+	// Library files and listener-group files read beyond the first of each, when
+	// several exports were opened together: the last one read is the one shown.
+	librariesReplaced: number;
+	segmentsReplaced: number;
 	// Streams of zero length (kept; they add no time).
 	zeroMs: number;
 	// Streams with no title (kept in the totals only).
 	noContent: number;
 	// Every file in the export: the ones left out first, then the ones read, each in
-	// the zip's order (a folder's files are ordered by path).
+	// the order the engine met them (a zip's own order; a folder's files by path).
 	files: FileRow[];
 };
 
@@ -1002,15 +1043,18 @@ export type Data = {
 // it. A File is a handle, not the contents: nothing is read until someone asks.
 export type ExportFile = { path: string; file: File };
 
+// What is opened as one export: zips, and the files of unpacked folders. Spotify sends
+// the account data and the extended streaming history apart, so there may be several.
+export type ExportSources = { zips: File[]; files: ExportFile[] };
+
 export type EngineRequest =
-	// `bytes` is the zip, transferred (not copied) to the worker.
-	| { id: number; type: "load"; bytes: ArrayBuffer }
-	// An unpacked export. The worker reads only the files the engine asks for.
-	| { id: number; type: "loadFolder"; files: ExportFile[] }
+	// Handles only. The worker reads each zip, and of the files only the ones the
+	// engine asks for.
+	| ({ id: number; type: "load" } & ExportSources)
 	| { id: number; type: "report"; filter: ReportFilter };
 
 export type EngineReply =
-	// `result` is a Summary for "load" and "loadFolder", a Report for "report".
+	// `result` is a Summary for "load", a Report for "report".
 	| { id: number; ok: true; result: unknown }
 	// `error` can be shown to the visitor. `fatal` means the engine crashed and its
 	// worker must be replaced.

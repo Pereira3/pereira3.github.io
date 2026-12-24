@@ -747,6 +747,14 @@ pub struct LibraryStats {
     /// Items (tracks) with 10 plays or more that are in no playlist and not
     /// saved, most played first, each with its lifetime (ms, plays).
     pub unsaved: Vec<(u32, u64, u32)>,
+    /// Tracks added to and removed from playlists per month, from the
+    /// playlists' change histories: the first month's index and one
+    /// (added, removed) per month from there, gaps included.
+    pub changes_first_month: i32,
+    pub changes_per_month: Vec<(u32, u32)>,
+    /// For each of `Dataset::segments`, the artist's index in the groups, or
+    /// [`NONE`] when the history never names that artist.
+    pub segment_groups: Vec<u32>,
 }
 
 /// A track shared by more playlists than this is left out of the pair counts:
@@ -759,7 +767,7 @@ const UNSAVED_MIN_PLAYS: u32 = 10;
 
 /// "2021-03-14" to its month index (year * 12 + month0), for a date as an
 /// export writes it. `None` for anything else.
-fn month_index(date: &str) -> Option<i32> {
+pub(crate) fn month_index(date: &str) -> Option<i32> {
     let b = date.as_bytes();
     if b.len() < 7 || b[4] != b'-' || !b[..4].iter().chain(&b[5..7]).all(u8::is_ascii_digit) {
         return None;
@@ -870,6 +878,27 @@ pub fn library_stats(ds: &Dataset) -> LibraryStats {
         out.added_first_month = lo;
         out.added_per_month = (lo..=hi).map(|m| added.get(&m).copied().unwrap_or(0)).collect();
     }
+
+    let mut changed: HashMap<i32, (u32, u32)> = HashMap::new();
+    for c in ds.playlists.iter().flat_map(|p| &p.changes) {
+        let e = changed.entry(c.month).or_default();
+        e.0 = e.0.saturating_add(c.added);
+        e.1 = e.1.saturating_add(c.removed);
+    }
+    if let (Some(lo), Some(hi)) = (changed.keys().min().copied(), changed.keys().max().copied()) {
+        out.changes_first_month = lo;
+        out.changes_per_month = (lo..=hi).map(|m| changed.get(&m).copied().unwrap_or_default()).collect();
+    }
+
+    // By the name as written, and failing that whatever its capitals: of two
+    // artists that differ only in those, the first one met.
+    let mut exact: HashMap<&str, u32> = HashMap::new();
+    let mut loose: HashMap<String, u32> = HashMap::new();
+    for (i, g) in ds.groups.iter().enumerate().filter(|(_, g)| g.kind == Kind::Track) {
+        exact.entry(g.name.as_str()).or_insert(i as u32);
+        loose.entry(g.name.to_lowercase()).or_insert(i as u32);
+    }
+    out.segment_groups = ds.segments.iter().map(|(artist, _)| exact.get(artist.as_str()).or_else(|| loose.get(&artist.to_lowercase())).copied().unwrap_or(NONE)).collect();
 
     out.saved_tracks = ds.library.tracks.len() as u32;
     for t in &ds.library.tracks {

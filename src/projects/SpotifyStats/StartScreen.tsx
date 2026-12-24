@@ -1,13 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { DragEvent } from "react";
 import { FileArchive } from "lucide-react";
-import {
-	canPickFolders,
-	pickDropped,
-	pickFolder,
-	pickZip,
-} from "@/projects/SpotifyStats/pick";
+import { canPickFolders, pickDropped } from "@/projects/SpotifyStats/pick";
 import type { Picked } from "@/projects/SpotifyStats/pick";
+import { FolderPicker, ZipPicker } from "@/projects/SpotifyStats/Pickers";
 import page from "@/styles/Page.module.css";
 import styles from "@/projects/SpotifyStats/SpotifyStats.module.css";
 
@@ -16,16 +12,18 @@ type StartScreenProps = {
 	busy: boolean;
 	// Why the last one couldn't be opened, in words for the visitor.
 	error?: string;
-	// Puts the keyboard on the button, after an export was closed: the button that was
-	// focused then, "Close export", is gone.
+	// Puts the keyboard on the button, after an export was closed or while one is read
+	// again with an addition: the button that was focused then ("Close export", "Add
+	// a zip") is gone with the export's screen.
 	takeFocus: boolean;
 	// What the visitor picked. A drop takes a moment to list its folders, so it comes
 	// as a promise, and the page shows it's busy meanwhile.
 	onPick: (picked: Picked | Promise<Picked>) => void;
 };
 
-// Where the visitor gives their export, as the zip Spotify sent or as the folder it
-// unpacks to: dropped onto the box, or picked with one of the buttons.
+// Where the visitor gives their export, as the zips Spotify sent or as the folders
+// they unpack to, one or several at once: dropped onto the box, or picked with one of
+// the buttons.
 // The page's title, description and privacy note are drawn above by ProjectPage.
 export function StartScreen({
 	busy,
@@ -38,6 +36,15 @@ export function StartScreen({
 	// Decided once: it's about the device, which doesn't change under the page.
 	const [folders] = useState(canPickFolders);
 	const button = useRef<HTMLButtonElement>(null);
+	// What the status line says, one step behind `busy`: a screen that starts out busy
+	// (an addition to an open export) first shows the line empty and then fills it,
+	// because screen readers announce a status that changes, not one that arrives full.
+	const [reading, setReading] = useState(false);
+	useEffect(() => {
+		// On the next frame, once the empty line is on the page.
+		const frame = requestAnimationFrame(() => setReading(busy));
+		return () => cancelAnimationFrame(frame);
+	}, [busy]);
 	// True while a file is being dragged over the box.
 	const [over, setOver] = useState(false);
 
@@ -91,7 +98,7 @@ export function StartScreen({
 				{/* Always on the page (and never display: none, which would take it out
 				    of what screen readers follow), so they announce it when it fills in. */}
 				<p className={styles.busy} role="status">
-					{busy && (
+					{busy && reading && (
 						<>
 							<span
 								className={styles.spinner}
@@ -106,7 +113,7 @@ export function StartScreen({
 						{/* Without a folder button (phones, mostly) there's no folder
 						    to drop either: only the zip is mentioned. */}
 						{folders
-							? "Drop your Spotify export here, as the zip or as the folder it unpacks to, or"
+							? "Drop your Spotify export here, as the zip or as the folder it unpacks to (both of them, if Spotify sent you two), or"
 							: "Drop your Spotify zip here, or"}
 					</p>
 				)}
@@ -140,43 +147,8 @@ export function StartScreen({
 					)}
 				</div>
 				{/* The real file pickers, opened by the buttons above. */}
-				<input
-					ref={input}
-					type="file"
-					accept=".zip,application/zip,application/x-zip-compressed"
-					hidden
-					tabIndex={-1}
-					aria-label="Your Spotify export, a zip file"
-					onChange={(event) => {
-						const file = event.target.files?.[0];
-						// Emptied, so picking the same file again counts as a new pick.
-						event.target.value = "";
-						if (file) onPick(pickZip(file, folders));
-					}}
-				/>
-				{folders && (
-					<input
-						// The folder picker. React has no name for this switch, so it's
-						// set on the element itself.
-						ref={(element) => {
-							folderInput.current = element;
-							if (element) element.webkitdirectory = true;
-						}}
-						type="file"
-						hidden
-						tabIndex={-1}
-						aria-label="Your Spotify export, as a folder"
-						onChange={(event) => {
-							// Handles to the files, not their contents: only the ones
-							// the engine asks for are read (see engineWorker.ts).
-							const picked = event.target.files
-								? pickFolder(event.target.files)
-								: null;
-							event.target.value = "";
-							if (picked) onPick(picked);
-						}}
-					/>
-				)}
+				<ZipPicker ref={input} onPick={onPick} folders={folders} />
+				{folders && <FolderPicker ref={folderInput} onPick={onPick} />}
 			</div>
 
 			{error && !busy && (
@@ -202,10 +174,10 @@ export function StartScreen({
 					</span>
 				</a>
 				, request your account data or extended streaming history.
-				Spotify emails you a zip, usually within days.
+				Spotify emails you a zip for each, usually within days.
 				{folders
-					? " Open it here as it is, or unzipped."
-					: " Open it here as it is."}
+					? " Open them here as they are, or unzipped: both at once, or one now and the other added afterwards."
+					: " Open them here as they are: both at once, or one now and the other added afterwards."}
 			</p>
 		</section>
 	);

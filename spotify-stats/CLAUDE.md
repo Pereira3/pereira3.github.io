@@ -6,7 +6,7 @@ The Rust engine of the website's Spotify Stats page (`/spotify-stats`): people o
 
 - Rust compiled to WebAssembly, run by the page in a background worker. The page's screens and charts are the site's own React and CSS, not Rust.
 - The engine makes **no network connections** and must never send any part of an export anywhere. Do not add dependencies (or dependency features) that open sockets or make requests. The page may only load the site's own static files, and must keep an export's data in memory: never in storage, and never passed to the site's account or leaderboard code.
-- Input: the visitor picks their zip, or the folder it unpacks to, or drops either on the page. It is read in the browser's memory. For a folder, the page gives the engine every file's path and size, and reads only the files the engine asks for (`list_file` answers `true`): the contents of every other file must never be read.
+- Input: the visitor picks their zip, or the folder it unpacks to, or drops either on the page; several at once, or one added to an open export, are read together as one export (the page keeps the handles of the picked files in memory to read them again, never their contents). It is read in the browser's memory. For a folder, the page gives the engine every file's path and size, and reads only the files the engine asks for (`list_file` answers `true`): the contents of every other file must never be read.
 - Nothing is written anywhere, except the files a visitor asks the page to download: a list of tracks (CSV) and the summary card (PNG), built in memory from the statistics. The page never connects to Spotify.
 
 ## Rules

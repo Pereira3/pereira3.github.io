@@ -7,6 +7,7 @@ import {
 	num,
 	pct,
 } from "@/projects/SpotifyStats/format";
+import { useState } from "react";
 import { ListLimit } from "@/projects/SpotifyStats/views/ListLimit";
 import type { ViewProps } from "@/projects/SpotifyStats/views/props";
 import {
@@ -18,7 +19,8 @@ import {
 } from "@/projects/SpotifyStats/widgets";
 
 // Discovery & loyalty: how much of the listening was new, how varied each month was,
-// what every year brought, and which artists stayed, left, came back or lasted a day.
+// what every year brought, which artists stayed, left, came back or lasted a day, and
+// the listener Spotify takes the visitor for, artist by artist.
 export function DiscoveryView({
 	data,
 	report,
@@ -28,6 +30,12 @@ export function DiscoveryView({
 	const months = report.months.map(month);
 	const loyal = data.loyal.rows[0];
 	const back = data.comebacks.rows[0];
+	// The segment whose artists are listed: the first one until another is chosen, and
+	// again when the chosen one is gone (another export).
+	const [segmentName, setSegmentName] = useState<string>();
+	const segment =
+		data.segments.find((row) => row.name === segmentName) ??
+		data.segments[0];
 
 	return (
 		<>
@@ -143,7 +151,8 @@ export function DiscoveryView({
 			<Section
 				title="Artists you dropped"
 				note="Played 20 times or more, then not once in the last year of the period. Most listened first."
-				// One choice for the four lists below, shown when any is cut.
+				// One choice for every list below (these four and each listener
+				// group's artists), shown when any is cut.
 				controls={
 					<ListLimit
 						query={query}
@@ -153,6 +162,7 @@ export function DiscoveryView({
 							data.comebacks.total,
 							data.loyal.total,
 							data.oneDay.total,
+							...data.segments.map((row) => row.rows.total),
 						]}
 					/>
 				}
@@ -292,6 +302,71 @@ export function DiscoveryView({
 					empty="No artist was played that much on one day only."
 				/>
 			</Section>
+
+			{segment && (
+				<Section
+					title="The listener Spotify takes you for"
+					note="Spotify's own grouping of you, artist by artist, from your account data. The time beside each is what you played in the period chosen above. Choose a group's name to see its artists."
+				>
+					<Columns>
+						<DataTable
+							label="Spotify's listener groups, with your listening in the period"
+							rows={data.segments}
+							rowKey={(row) => row.name}
+							bar={(row) => row.artists}
+							pageSize={0}
+							columns={[
+								{ header: "Group", cell: (row) => row.name },
+								{
+									header: "Artists",
+									cell: (row) => num(row.artists),
+									align: "end",
+								},
+								{
+									header: "Played",
+									cell: (row) => num(row.heard),
+									align: "end",
+								},
+								{
+									header: "Time",
+									cell: (row) => dur(row.ms),
+									align: "end",
+								},
+							]}
+							onPick={(row) => setSegmentName(row.name)}
+							picked={(row) => row.name === segment.name}
+						/>
+						<DataTable
+							// Each group's list starts at its own first page.
+							key={segment.name}
+							label={`Artists Spotify counts you among the ${segment.name} of, by your listening in the period`}
+							rows={segment.rows.rows}
+							total={segment.rows.total}
+							rowKey={(row) => row.name}
+							rank
+							bar={(row) => row.ms}
+							pageSize={10}
+							columns={[
+								{ header: "Artist", cell: (row) => row.name },
+								{
+									header: "Time",
+									cell: (row) => dur(row.ms),
+									align: "end",
+								},
+								{
+									header: "Plays",
+									cell: (row) => num(row.plays),
+									align: "end",
+								},
+								{
+									header: "Last played",
+									cell: (row) => date(row.last),
+								},
+							]}
+						/>
+					</Columns>
+				</Section>
+			)}
 		</>
 	);
 }

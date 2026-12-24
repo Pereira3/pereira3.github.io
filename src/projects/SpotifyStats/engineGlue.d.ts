@@ -11,13 +11,15 @@ declare module "*/engine/spotify_stats_wasm.js" {
 	export function load(bytes: Uint8Array): string;
 	// Takes a ReportFilter as JSON; answers with a Report as JSON. Throws like load.
 	export function report(filter: string): string;
-	// An unpacked export, in four steps. begin_files starts one (and forgets any export
-	// that was open).
+	// An export in pieces (zips, and the files of unpacked folders), read as one.
+	// begin_files starts one (and forgets any export that was open).
 	export function begin_files(): void;
 	// Announces a file by its path and size, before any file is read. True means the
 	// engine wants its contents; false means the file must not be read. Throws like
 	// load (too many files, too much data), which ends the folder.
 	export function list_file(path: string, size: number): boolean;
+	// A whole zip, as one of the pieces. Throws like load, which ends the export.
+	export function add_zip(bytes: Uint8Array): void;
 	// The contents of a file list_file answered true for. Throws for any other file.
 	export function add_file(path: string, bytes: Uint8Array): void;
 	// Ends the folder; answers with a Summary as JSON. Throws like load.

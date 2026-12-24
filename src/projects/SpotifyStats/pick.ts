@@ -1,13 +1,13 @@
-// Turns what the visitor picked or dropped into something the engine can open: one
-// zip, or the files of an unpacked export with their paths.
+// Turns what the visitor picked or dropped into something the engine can open: zips,
+// the files of unpacked folders with their paths, or both together. Spotify sends the
+// account data and the extended streaming history apart, so an export is often two.
 //
 // Nothing here reads a file's contents. Folders are only listed, and each file comes
 // out as a File, which is the browser's handle to it (its name and size).
-import type { ExportFile } from "./types.ts";
+import type { ExportFile, ExportSources } from "./types.ts";
 
 export type Picked =
-	| { kind: "zip"; file: File }
-	| { kind: "folder"; files: ExportFile[] }
+	| ({ kind: "export" } & ExportSources)
 	// Nothing that can be opened, with why, in words for the visitor.
 	| { kind: "problem"; message: string };
 
@@ -44,27 +44,34 @@ function sorted(files: ExportFile[]): ExportFile[] {
 	);
 }
 
-// What "Choose your zip" gave. `folders`: whether the page has a "Choose a folder"
-// button to point to (see canPickFolders).
 // The engine's own limit for a zip (see spotify-stats/crates/core/src/archive.rs),
-// checked here first: the page would otherwise read the whole file into memory to
+// checked here first: the worker would otherwise read the whole file into memory to
 // find out.
 const MAX_ZIP_BYTES = 2 * 1024 ** 3;
+// The most zips opened together. Spotify sends two or three; the rest is room for
+// exports of different years.
+const MAX_ZIPS = 12;
 
-export function pickZip(file: File, folders: boolean): Picked {
-	if (looksLikeZip(file) && file.size > MAX_ZIP_BYTES)
+// What "Choose your zip" gave: one zip, or several picked at once. `folders`: whether
+// the page has a folder button to point to (see canPickFolders).
+export function pickZips(zips: File[], folders: boolean): Picked {
+	const one = zips.length === 1;
+	if (!zips.every(looksLikeZip))
 		return {
 			kind: "problem",
-			message:
-				"That zip is too large to be a Spotify export. Pick the .zip Spotify emailed you.",
+			message: `${one ? "That file isn't a zip" : "One of those files isn't a zip"}. Pick the .zip Spotify emailed you${folders ? ", or use the folder button if you unpacked it" : ""}.`,
 		};
-	if (looksLikeZip(file)) return { kind: "zip", file };
-	return {
-		kind: "problem",
-		message: folders
-			? "That file isn't a zip. Pick the .zip Spotify emailed you, or use Choose a folder if you unpacked it."
-			: "That file isn't a zip. Pick the .zip Spotify emailed you.",
-	};
+	if (zips.some((zip) => zip.size > MAX_ZIP_BYTES))
+		return {
+			kind: "problem",
+			message: `${one ? "That zip is" : "One of those zips is"} too large to be a Spotify export. Pick the .zip Spotify emailed you.`,
+		};
+	if (zips.length > MAX_ZIPS)
+		return {
+			kind: "problem",
+			message: `Those are more zips than can be opened together (${MAX_ZIPS} at most).`,
+		};
+	return { kind: "export", zips, files: [] };
 }
 
 // What "Choose a folder" gave: every file under the folder, each with its path from
@@ -75,13 +82,48 @@ export function pickFolder(list: FileList): Picked {
 	if (list.length > MAX_ENTRIES)
 		return { kind: "problem", message: TOO_MANY };
 	return {
-		kind: "folder",
+		kind: "export",
+		zips: [],
 		files: sorted(
 			Array.from(list, (file) => ({
 				path: file.webkitRelativePath || file.name,
 				file,
 			})),
 		),
+	};
+}
+
+// What is open and what was just added to it, as one export. `part` tells the picks
+// apart (2 for the first addition): each pick's files go under a folder named after
+// its number (the first pick's under "export 1", from the first addition on), so two
+// folders that are both called "my_spotify_data" stay two, whatever the folders are
+// called. The Your data view shows that name before a file picked without a folder.
+export function together(
+	open: ExportSources,
+	added: ExportSources,
+	part: number,
+): Picked {
+	// The same limit as for zips picked at once.
+	if (open.zips.length + added.zips.length > MAX_ZIPS)
+		return {
+			kind: "problem",
+			message: `That would be more zips than can be opened together (${MAX_ZIPS} at most).`,
+		};
+	return {
+		kind: "export",
+		zips: [...open.zips, ...added.zips],
+		files: [
+			...(part === 2
+				? open.files.map(({ path, file }) => ({
+						path: `export 1/${path}`,
+						file,
+					}))
+				: open.files),
+			...added.files.map(({ path, file }) => ({
+				path: `export ${part}/${path}`,
+				file,
+			})),
+		],
 	};
 }
 
@@ -144,30 +186,22 @@ async function gather(
 			message:
 				"That wasn't a file or a folder. Drop the zip Spotify emailed you, or the folder it unpacks to.",
 		};
-	// Zips dropped on their own (a stray PDF beside them doesn't matter): one is
-	// opened as a zip. Next to a folder or to history files, a zip is just one more
-	// file of an unpacked export, and the engine leaves it unopened.
+	// A zip dropped by itself or beside other things is opened as a zip. One inside
+	// a dropped folder is just a file of that folder, and the engine leaves it
+	// unopened.
 	const top = [...entries.filter((entry) => entry.isFile), ...loose];
-	const zips = top.filter(looksLikeZip);
-	const unpacked =
-		entries.some((entry) => entry.isDirectory) ||
-		top.some((item) => /\.json$/i.test(item.name));
-	if (zips.length > 0 && !unpacked) {
-		if (zips.length > 1)
-			return {
-				kind: "problem",
-				message:
-					"Those are several zips. Open them one at a time, or unpack them into one folder and open that.",
-			};
-		const zip = zips[0];
-		// With the same size check as a zip picked with the button.
-		return pickZip(
-			zip instanceof File
-				? zip
-				: await fileOf(zip as FileSystemFileEntry),
-			true,
+	const zips: File[] = [];
+	for (const item of top.filter(looksLikeZip))
+		zips.push(
+			item instanceof File
+				? item
+				: await fileOf(item as FileSystemFileEntry),
 		);
-	}
+	// With the same checks as zips picked with the button.
+	const checked = pickZips(zips, true);
+	if (checked.kind === "problem") return checked;
+	entries = entries.filter((entry) => !(entry.isFile && looksLikeZip(entry)));
+	loose = loose.filter((file) => !looksLikeZip(file));
 	const files: ExportFile[] = loose.map((file) => ({
 		path: file.name,
 		file,
@@ -179,12 +213,12 @@ async function gather(
 			path: entry.fullPath.replace(/^\/+/, ""),
 			file: await fileOf(entry),
 		});
-	if (files.length === 0)
+	if (files.length + zips.length === 0)
 		return { kind: "problem", message: "That folder has no files in it." };
-	return { kind: "folder", files: sorted(files) };
+	return { kind: "export", zips, files: sorted(files) };
 }
 
-// What was dropped on the box: a zip, a folder, or several of either.
+// What was dropped on the box: a zip, a folder, or several of either, opened together.
 // The dropped items can only be asked what they are while the drop is happening, so
 // that part runs before this function returns; listing the folders comes after.
 export function pickDropped(data: DataTransfer): Promise<Picked> {

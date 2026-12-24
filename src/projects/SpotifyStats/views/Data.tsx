@@ -34,8 +34,8 @@ const COUNTED = [
 ];
 
 const READ = [
-	"Read: time, duration, track, artist, album, podcast and audiobook names, each track's Spotify id (for the links in Make a playlist), country code, device type, start and end reason, shuffle, skip, offline and private-session flags; playlists and saved library.",
-	"Skipped while reading and never kept: IP address, user name, user agent, the Spotify addresses of episodes, audiobooks and playlists, offline timestamp.",
+	"Read: time, duration, track, artist, album, podcast and audiobook names, each track's Spotify id (for the links in Make a playlist), country code, device type, start and end reason, shuffle, skip, offline and private-session flags; playlists (with their description, follower count and how many tracks were added and removed each month) and saved library; the listener group Spotify puts you in for each artist.",
+	"Skipped while reading and never kept: IP address, user name, user agent, the Spotify addresses of episodes, audiobooks and playlists, offline timestamp, who changed a playlist and which tracks each change touched.",
 	"Never opened: every file marked “ignored” below.",
 	"Nothing was uploaded or saved: your export is only in this page's memory, and is gone when you close it or leave.",
 ];
@@ -78,6 +78,34 @@ export function DataView({ data }: ViewProps<"data">) {
 						label: "Unreadable records",
 						value: num(data.badRecords),
 					},
+					// Only when two exports with the same playlists were opened together.
+					...(data.playlistsMerged > 0
+						? [
+								{
+									label: "Playlists found twice",
+									value: num(data.playlistsMerged),
+									detail: "kept once, as last changed",
+								},
+							]
+						: []),
+					...(data.librariesReplaced > 0
+						? [
+								{
+									label: "Library files found",
+									value: num(data.librariesReplaced + 1),
+									detail: "only the last one read is shown",
+								},
+							]
+						: []),
+					...(data.segmentsReplaced > 0
+						? [
+								{
+									label: "Listener group files found",
+									value: num(data.segmentsReplaced + 1),
+									detail: "only the last one read is shown",
+								},
+							]
+						: []),
 					// Only an export far larger than any real one reaches this.
 					...(data.overLimit > 0
 						? [

@@ -12,7 +12,7 @@ use std::fmt;
 use serde::de::{self, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::Deserialize;
 
-use crate::model::{flag, Builder, Kind, LibTrack, Play, Playlist, NONE, NONE16};
+use crate::model::{flag, Builder, Kind, LibTrack, MonthChanges, Play, Playlist, NONE, NONE16};
 
 /// Any JSON scalar; containers are skipped.
 #[derive(Debug, Default)]
@@ -395,7 +395,181 @@ struct Pl<'a> {
     last_modified: Val<'a>,
     #[serde(borrow)]
     items: Capped<PlItem<'a>>,
+    #[serde(borrow)]
+    description: Val<'a>,
+    #[serde(borrow, rename = "numberOfFollowers")]
+    followers: Val<'a>,
+    history: Changes,
 }
+
+/// A playlist's change history, added up while it is read: the tracks added
+/// and removed per month, and nothing else. What was added or removed, and by
+/// whom, is read past and never kept.
+#[derive(Default)]
+struct Changes(std::collections::BTreeMap<i32, (u32, u32)>);
+
+/// One entry of the history: when, and what was done.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Change<'a> {
+    #[serde(borrow)]
+    timestamp: Val<'a>,
+    operations: Ops,
+}
+
+/// The tracks one entry added and removed.
+#[derive(Default)]
+struct Ops {
+    added: u32,
+    removed: u32,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Op<'a> {
+    #[serde(borrow)]
+    kind: Val<'a>,
+    items: Count,
+}
+
+/// How many tracks a list of playlist items holds. Episodes, local files and
+/// anything else are not counted, as in a playlist's own list, and nothing of
+/// an item is kept.
+#[derive(Default)]
+struct Count(u32);
+
+/// A playlist item, for whether it is a track.
+#[derive(Deserialize)]
+struct Changed {
+    #[serde(default)]
+    track: Option<IgnoredAny>,
+}
+
+/// The visitor methods for everything but a list or an object: each answers
+/// with the type's empty value, so a field holding something unexpected is
+/// read past instead of ending the file.
+macro_rules! past_scalars {
+    ($ty:ty) => {
+        fn visit_unit<E>(self) -> Result<$ty, E> {
+            Ok(<$ty>::default())
+        }
+        fn visit_none<E>(self) -> Result<$ty, E> {
+            Ok(<$ty>::default())
+        }
+        fn visit_bool<E>(self, _: bool) -> Result<$ty, E> {
+            Ok(<$ty>::default())
+        }
+        fn visit_i64<E>(self, _: i64) -> Result<$ty, E> {
+            Ok(<$ty>::default())
+        }
+        fn visit_u64<E>(self, _: u64) -> Result<$ty, E> {
+            Ok(<$ty>::default())
+        }
+        fn visit_f64<E>(self, _: f64) -> Result<$ty, E> {
+            Ok(<$ty>::default())
+        }
+        fn visit_str<E>(self, _: &str) -> Result<$ty, E> {
+            Ok(<$ty>::default())
+        }
+    };
+}
+
+/// An element of a list that is taken when it is an object and read past
+/// when it is anything else.
+struct Loose<T>(Option<T>);
+
+impl<T> Default for Loose<T> {
+    fn default() -> Self {
+        Loose(None)
+    }
+}
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Loose<T> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V<T>(std::marker::PhantomData<T>);
+        impl<'de, T: Deserialize<'de>> Visitor<'de> for V<T> {
+            type Value = Loose<T>;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("any value")
+            }
+            past_scalars!(Loose<T>);
+            fn visit_seq<A: SeqAccess<'de>>(self, mut a: A) -> Result<Loose<T>, A::Error> {
+                while a.next_element::<IgnoredAny>()?.is_some() {}
+                Ok(Loose(None))
+            }
+            fn visit_map<A: MapAccess<'de>>(self, a: A) -> Result<Loose<T>, A::Error> {
+                T::deserialize(de::value::MapAccessDeserializer::new(a)).map(|v| Loose(Some(v)))
+            }
+        }
+        d.deserialize_any(V(std::marker::PhantomData))
+    }
+}
+
+/// `Deserialize` for a type built from a list, element by element, with
+/// nothing kept of the list itself. Anything that is not a list is an empty one.
+macro_rules! from_list {
+    ($ty:ty, $what:literal, |$out:ident, $a:ident| $body:block) => {
+        impl<'de> Deserialize<'de> for $ty {
+            fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                struct V;
+                impl<'de> Visitor<'de> for V {
+                    type Value = $ty;
+                    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                        f.write_str($what)
+                    }
+                    past_scalars!($ty);
+                    fn visit_map<A: MapAccess<'de>>(self, mut a: A) -> Result<$ty, A::Error> {
+                        while a.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
+                        Ok(<$ty>::default())
+                    }
+                    fn visit_seq<A: SeqAccess<'de>>(self, mut $a: A) -> Result<$ty, A::Error> {
+                        let mut $out = <$ty>::default();
+                        $body
+                        Ok($out)
+                    }
+                }
+                d.deserialize_any(V)
+            }
+        }
+    };
+}
+
+from_list!(Count, "a list", |out, a| {
+    while let Some(item) = a.next_element::<Loose<Changed>>()? {
+        if item.0.is_some_and(|item| item.track.is_some()) {
+            out.0 = out.0.saturating_add(1);
+        }
+    }
+});
+
+from_list!(Ops, "a list of operations", |out, a| {
+    while let Some(op) = a.next_element::<Loose<Op>>()? {
+        let Some(op) = op.0 else { continue };
+        match op.kind.str() {
+            Some("add") => out.added = out.added.saturating_add(op.items.0),
+            Some("remove") => out.removed = out.removed.saturating_add(op.items.0),
+            // A rename, a new description and the like.
+            _ => {}
+        }
+    }
+});
+
+from_list!(Changes, "a list of changes", |out, a| {
+    while let Some(change) = a.next_element::<Loose<Change>>()? {
+        let Some(change) = change.0 else { continue };
+        let Ops { added, removed } = change.operations;
+        if added == 0 && removed == 0 {
+            continue;
+        }
+        // The months are bounded (see `month_index`), so this map is small
+        // however long the history is.
+        if let Some(month) = change.timestamp.str().and_then(crate::stats::month_index) {
+            let e = out.0.entry(month).or_default();
+            e.0 = e.0.saturating_add(added);
+            e.1 = e.1.saturating_add(removed);
+        }
+    }
+});
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -432,7 +606,7 @@ thread_local! {
     static CUT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// True when the playlist or library file read last held more than is kept
+/// True when the playlist, library or segments file read last held more than is kept
 /// (see [`MAX_PARSED`], and for playlists `MAX_PLAYLISTS` and `MAX_LIB_ITEMS`).
 /// Asking forgets it.
 pub fn take_cut() -> bool {
@@ -484,7 +658,8 @@ fn s(v: &Val) -> String {
     crate::model::clean(v.str().unwrap_or(""))
 }
 
-pub fn parse_playlists(bytes: &[u8], b: &mut Builder) -> Result<u32, String> {
+/// `source` says which export the file is from: see `archive::Entry::source`.
+pub fn parse_playlists(bytes: &[u8], source: u32, b: &mut Builder) -> Result<u32, String> {
     ROOM.set(MAX_PARSED);
     CUT.set(false);
     let f: PlFile = serde_json::from_slice(strip_bom(bytes)).map_err(|e| format!("not the expected format: {}", describe(&e)))?;
@@ -495,7 +670,15 @@ pub fn parse_playlists(bytes: &[u8], b: &mut Builder) -> Result<u32, String> {
             CUT.set(true);
             break;
         }
-        let mut out = Playlist { name: s(&p.name), last_modified: s(&p.last_modified), ..Default::default() };
+        let mut out = Playlist {
+            name: s(&p.name),
+            last_modified: s(&p.last_modified),
+            description: s(&p.description),
+            followers: p.followers.num().filter(|n| *n >= 0.0).map_or(0, |n| n.min(u32::MAX as f64) as u32),
+            changes: p.history.0.into_iter().map(|(month, (added, removed))| MonthChanges { month, added, removed }).collect(),
+            source,
+            ..Default::default()
+        };
         for it in p.items.0 {
             match it.track {
                 Some(t) if stored < MAX_LIB_ITEMS => {
@@ -557,6 +740,55 @@ pub fn parse_library(bytes: &[u8], b: &mut Builder) -> Result<u32, String> {
     lib.banned_tracks = f.banned_tracks.len() as u32;
     lib.banned_artists = f.banned_artists.len() as u32;
     Ok((lib.tracks.len() + lib.albums.len() + lib.artists.len() + lib.shows.len()) as u32)
+}
+
+// ---- Listener segments -----------------------------------------------------
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Seg<'a> {
+    #[serde(borrow, rename = "artistName")]
+    artist: Val<'a>,
+    #[serde(borrow)]
+    segment: Val<'a>,
+}
+
+/// Spotify has a handful of segments. A file naming more is not one of its.
+const MAX_SEGMENT_NAMES: usize = 32;
+
+/// `Marquee.json`: for each artist, the segment Spotify puts the listener in
+/// ("Super Listeners", "Light listeners", ...). The file read last is the one
+/// kept, as with the library.
+pub fn parse_segments(bytes: &[u8], b: &mut Builder) -> Result<u32, String> {
+    ROOM.set(MAX_PARSED);
+    CUT.set(false);
+    let rows: Capped<Loose<Seg>> = serde_json::from_slice(strip_bom(bytes)).map_err(|e| format!("not the expected format: {}", describe(&e)))?;
+    let ds = &mut b.ds;
+    ds.segments.clear();
+    ds.segment_names.clear();
+    // An artist is in one segment: a second row for one is left out.
+    let mut seen = std::collections::HashSet::new();
+    for r in rows.0.into_iter().filter_map(|r| r.0) {
+        let (Some(artist), Some(segment)) = (r.artist.str(), r.segment.str()) else { continue };
+        let artist = crate::model::clean(artist);
+        if !seen.insert(artist.to_lowercase()) {
+            continue;
+        }
+        let name = crate::model::clean(segment);
+        let at = match ds.segment_names.iter().position(|n| *n == name) {
+            Some(at) => at,
+            None if ds.segment_names.len() < MAX_SEGMENT_NAMES => {
+                ds.segment_names.push(name);
+                ds.segment_names.len() - 1
+            }
+            None => {
+                CUT.set(true);
+                continue;
+            }
+        };
+        ds.segments.push((artist, at as u8));
+    }
+    Ok(ds.segments.len() as u32)
 }
 
 #[cfg(test)]

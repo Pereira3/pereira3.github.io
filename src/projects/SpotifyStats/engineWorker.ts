@@ -1,13 +1,14 @@
 // The Spotify Stats engine, run off the page's main thread so reading a large export
 // never freezes the page. This worker is the only place the export exists: the page
-// hands it the zip's bytes, or handles to the files of an unpacked export, and gets
-// back plain numbers and names (see types.ts).
+// hands it handles to the zips and to the files of unpacked folders, and gets back
+// plain numbers and names (see types.ts).
 //
 // Nothing here talks to the network. The only download is the engine's own .wasm file,
 // from this site, and that file can't reach the network at all: the only things it
 // takes from the browser are a way to raise an error and a table for text.
 import init, {
 	add_file,
+	add_zip,
 	begin_files,
 	clear,
 	finish_files,
@@ -16,17 +17,34 @@ import init, {
 	report,
 } from "./engine/spotify_stats_wasm.js";
 import wasmUrl from "./engine/spotify_stats_wasm_bg.wasm?url";
-import type { EngineReply, EngineRequest, ExportFile } from "./types.ts";
+import type { EngineReply, EngineRequest, ExportSources } from "./types.ts";
 
 // Started on the first message and shared by the ones after it.
 let ready: Promise<unknown> | null = null;
 
-// Reads an unpacked export. The engine decides everything, from each file's path and
-// size alone: which files it wants, which are too large, when there are too many.
+// A zip's bytes. The zip is the visitor's own pick, so one that can't be read is said,
+// in words for them (a plain Error: see failure below).
+async function bytesOf(zip: File): Promise<Uint8Array> {
+	try {
+		return new Uint8Array(await zip.arrayBuffer());
+	} catch {
+		// Moved, deleted, or too large for this browser.
+		throw new Error(
+			"Your browser couldn't read that zip. Check that it's still there and try again.",
+		);
+	}
+}
+
+// Reads an export: one zip, or several zips and unpacked folders as one export. The
+// engine decides everything about the separate files from each one's path and size
+// alone: which it wants, which are too large, when there are too many.
 // This function reads the contents of the files it asked for and of no other, so
 // search history, account details, payments and the rest are never opened: the engine
-// only ever learns their names and sizes.
-async function loadFolder(files: ExportFile[]): Promise<unknown> {
+// only ever learns their names and sizes. Inside a zip the engine does the same.
+async function loadExport({ zips, files }: ExportSources): Promise<unknown> {
+	// The common case, and the engine's messages speak of "this zip".
+	if (zips.length === 1 && files.length === 0)
+		return JSON.parse(load(await bytesOf(zips[0])));
 	begin_files();
 	try {
 		// Every file is announced before any is read, so a folder that is too large,
@@ -34,7 +52,9 @@ async function loadFolder(files: ExportFile[]): Promise<unknown> {
 		const wanted = files.filter(({ path, file }) =>
 			list_file(path, file.size),
 		);
-		// One at a time: only one file's contents are in memory beside the engine's.
+		// One at a time: only one zip's or file's contents are in memory beside the
+		// engine's.
+		for (const zip of zips) add_zip(await bytesOf(zip));
 		for (const { path, file } of wanted) {
 			let bytes: Uint8Array;
 			try {
@@ -59,9 +79,7 @@ async function loadFolder(files: ExportFile[]): Promise<unknown> {
 function answer(request: EngineRequest): unknown {
 	switch (request.type) {
 		case "load":
-			return JSON.parse(load(new Uint8Array(request.bytes)));
-		case "loadFolder":
-			return loadFolder(request.files);
+			return loadExport(request);
 		case "report":
 			return JSON.parse(report(JSON.stringify(request.filter)));
 	}

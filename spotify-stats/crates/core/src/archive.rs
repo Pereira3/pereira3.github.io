@@ -1,5 +1,7 @@
 //! Safe reading of an export: from a zip, from an already-unpacked folder on
-//! disk, or from files handed over one by one (a folder picked in the browser).
+//! disk, or from zips and files handed over one by one (what was picked in the
+//! browser: Spotify sends the account data and the extended history apart, and
+//! they can be opened together).
 //!
 //! Nothing is ever written to disk or executed. Entries are picked by file
 //! name, read into memory under hard limits, and handed to the parser. Entries
@@ -43,6 +45,8 @@ pub enum Role {
     AccountHistory,
     Playlist,
     Library,
+    /// `Marquee.json`: the artists Spotify sorts the listener into segments for.
+    Segments,
     Ignored,
 }
 
@@ -54,6 +58,7 @@ impl Role {
             Role::AccountHistory => "account streaming history",
             Role::Playlist => "playlists",
             Role::Library => "library",
+            Role::Segments => "listener segments",
             Role::Ignored => "not used by this app",
         }
     }
@@ -62,6 +67,7 @@ impl Role {
         match self {
             Role::Playlist => "playlists, read in part: there are more than the app keeps",
             Role::Library => "library, read in part: there is more than the app keeps",
+            Role::Segments => "listener segments, read in part: there are more than the app keeps",
             other => other.label(),
         }
     }
@@ -83,6 +89,8 @@ pub fn role_of(path: &str) -> Role {
         Role::Playlist
     } else if base == "yourlibrary.json" {
         Role::Library
+    } else if base == "marquee.json" {
+        Role::Segments
     } else {
         Role::Ignored
     }
@@ -138,6 +146,10 @@ pub struct Entry<'a> {
     pub name: &'a str,
     pub role: Role,
     pub bytes: Vec<u8>,
+    /// A number for where the file sits: the folder it is in, inside the zip
+    /// it came in. The files of one export share it, so two exports opened
+    /// together can be told apart.
+    pub source: u32,
 }
 
 /// Reads every useful file under the limits and calls `on_entry`, which
@@ -158,7 +170,7 @@ pub fn read_source(
             return Err(ArchiveError::TooLarge(format!("the zip is {} MB", meta.len() >> 20)));
         }
         let file = File::open(path)?;
-        read_zip(std::io::BufReader::new(file), limits, report, on_entry, on_progress)
+        read_zip(std::io::BufReader::new(file), limits, report, on_entry, on_progress, &mut Intake::default(), 0)
     }
 }
 
@@ -176,7 +188,7 @@ pub fn read_source_bytes(
     if len > limits.max_archive_bytes {
         return Err(ArchiveError::TooLarge(format!("the zip is {} MB", len >> 20)));
     }
-    read_zip(std::io::Cursor::new(bytes), limits, report, on_entry, on_progress)
+    read_zip(std::io::Cursor::new(bytes), limits, report, on_entry, on_progress, &mut Intake::default(), 0)
 }
 
 fn short_name(name: &str) -> String {
@@ -211,9 +223,24 @@ struct Listed<'a> {
 struct Intake {
     /// The sizes of the files accepted so far, added up.
     total: u64,
+    /// How many files were looked at so far, accepted or not.
+    seen: usize,
+    /// The folders files were accepted from, each with the zip it was in.
+    sources: Vec<String>,
 }
 
 impl Intake {
+    /// See [`Entry::source`]. `zip` is 0 for a file that came on its own.
+    fn source(&mut self, zip: u32, name: &str) -> u32 {
+        let unified = name.replace('\\', "/");
+        let key = format!("{zip}/{}", unified.rsplit_once('/').map_or("", |(dir, _)| dir));
+        let at = self.sources.iter().position(|s| *s == key).unwrap_or_else(|| {
+            self.sources.push(key);
+            self.sources.len() - 1
+        });
+        at as u32
+    }
+
     /// `Some(role)` when the file's contents are wanted. `None` when it is
     /// left out: it is then listed in the report with the reason, by name only.
     fn screen(&mut self, f: &Listed<'_>, limits: &Limits, report: &mut LoadReport) -> Result<Option<Role>, ArchiveError> {
@@ -260,10 +287,13 @@ fn status_of_read(len: usize, listed: u64, role: Role, limits: &Limits) -> FileS
     }
 }
 
-/// An export given as separate files, by a caller that cannot hand over a path
-/// or a zip: the browser, for a folder the visitor picked.
+/// An export given piece by piece, by a caller that cannot hand over a path:
+/// the browser, for the zips and folders the visitor picked. Everything given
+/// to one set is read as one export, under one set of limits: the files are
+/// counted and their sizes added up across all of it.
 ///
-/// It works in the two passes `read_zip` makes, under the same checks:
+/// A zip is read whole by [`FileSet::add_zip`]. Separate files go through the
+/// two passes `read_zip` makes, under the same checks:
 /// 1. [`FileSet::list`] every file, by path and size only. The answer says
 ///    whether the contents are wanted. Files the app has no use for, unsafe
 ///    paths and oversized files get `false`, so the caller never reads them.
@@ -272,21 +302,23 @@ fn status_of_read(len: usize, listed: u64, role: Role, limits: &Limits) -> FileS
 pub struct FileSet {
     limits: Limits,
     intake: Intake,
-    seen: usize,
-    /// Files listed as wanted whose contents have not arrived yet.
-    waiting: BTreeMap<String, (Role, u64)>,
+    /// How many zips were read.
+    zips: u32,
+    /// Files listed as wanted whose contents have not arrived yet: what each
+    /// is, its size and its source.
+    waiting: BTreeMap<String, (Role, u64, u32)>,
 }
 
 impl FileSet {
     pub fn new(limits: Limits) -> Self {
-        FileSet { limits, intake: Intake::default(), seen: 0, waiting: BTreeMap::new() }
+        FileSet { limits, intake: Intake::default(), zips: 0, waiting: BTreeMap::new() }
     }
 
     /// Announces a file. `true` means its contents are wanted.
     pub fn list(&mut self, path: &str, size: u64, report: &mut LoadReport) -> Result<bool, ArchiveError> {
-        self.seen += 1;
-        check_count(self.seen, &self.limits)?;
-        report.entries_total = self.seen as u32;
+        self.intake.seen += 1;
+        check_count(self.intake.seen, &self.limits)?;
+        report.entries_total = self.intake.seen as u32;
         if self.waiting.contains_key(path) {
             // A folder cannot hold the same path twice. Reading it twice would count its streams twice.
             report.files.push(FileReport { name: short_name(path), bytes: size, records: 0, status: FileStatus::Rejected("listed twice".into()) });
@@ -295,7 +327,8 @@ impl FileSet {
         let listed = Listed { name: path, size, is_link: false, encrypted: false, packed: None };
         match self.intake.screen(&listed, &self.limits, report)? {
             Some(role) => {
-                self.waiting.insert(path.to_string(), (role, size));
+                let source = self.intake.source(0, path);
+                self.waiting.insert(path.to_string(), (role, size, source));
                 Ok(true)
             }
             None => Ok(false),
@@ -305,10 +338,21 @@ impl FileSet {
     /// Takes the contents of a file that [`FileSet::list`] answered `true` for.
     /// Anything else is refused, so contents nobody asked for are never parsed.
     pub fn add(&mut self, path: &str, bytes: Vec<u8>, report: &mut LoadReport, on_entry: &mut dyn FnMut(Entry<'_>) -> Result<u32, String>) -> Result<(), ArchiveError> {
-        let Some((role, listed)) = self.waiting.remove(path) else { return Err(ArchiveError::NotAsked) };
+        let Some((role, listed, source)) = self.waiting.remove(path) else { return Err(ArchiveError::NotAsked) };
         let status = status_of_read(bytes.len(), listed, role, &self.limits);
-        finish(report, on_entry, short_name(path), role, bytes, status);
+        finish(report, on_entry, short_name(path), role, bytes, status, source);
         Ok(())
+    }
+
+    /// Reads a whole zip into the set, as [`read_source_bytes`] would on its
+    /// own, with its files counted and measured together with the rest.
+    pub fn add_zip(&mut self, bytes: &[u8], report: &mut LoadReport, on_entry: &mut dyn FnMut(Entry<'_>) -> Result<u32, String>) -> Result<(), ArchiveError> {
+        let len = bytes.len() as u64;
+        if len > self.limits.max_archive_bytes {
+            return Err(ArchiveError::TooLarge(format!("the zip is {} MB", len >> 20)));
+        }
+        self.zips += 1;
+        read_zip(std::io::Cursor::new(bytes), &self.limits, report, on_entry, &mut |_, _, _| {}, &mut self.intake, self.zips)
     }
 
     /// Ends the set: wanted files whose contents never came are listed as such.
@@ -381,17 +425,22 @@ fn read_zip<R: Read + Seek>(
     report: &mut LoadReport,
     on_entry: &mut dyn FnMut(Entry<'_>) -> Result<u32, String>,
     on_progress: &mut dyn FnMut(u64, u64, &str),
+    // What was accepted and counted before this zip, when it is one of several
+    // things read as one export, and this zip's number among them (from 1).
+    intake: &mut Intake,
+    number: u32,
 ) -> Result<(), ArchiveError> {
     // The count the zip announces is checked before its directory is read:
     // reading a directory of millions of entries is what would take the memory.
     let mut reader = reader;
     if let Some(n) = announced_entries(&mut reader) {
-        check_count(usize::try_from(n).unwrap_or(usize::MAX), limits)?;
+        check_count(usize::try_from(n).unwrap_or(usize::MAX).saturating_add(intake.seen), limits)?;
     }
     let mut zip = zip::ZipArchive::new(reader).map_err(|e| ArchiveError::NotAZip(e.to_string()))?;
     let n = zip.len();
-    check_count(n, limits)?;
-    report.entries_total = n as u32;
+    intake.seen = intake.seen.saturating_add(n);
+    check_count(intake.seen, limits)?;
+    report.entries_total = intake.seen as u32;
 
     // First pass: metadata only. Decide what will be read and check totals.
     struct Plan {
@@ -399,9 +448,9 @@ fn read_zip<R: Read + Seek>(
         name: String,
         role: Role,
         size: u64,
+        source: u32,
     }
     let mut plan = Vec::new();
-    let mut intake = Intake::default();
     for i in 0..n {
         let meta = zip.by_index_raw(i).map_err(|e| e.to_string()).and_then(|f| {
             let name = f.name().map(|n| n.into_owned()).map_err(|e| e.to_string())?;
@@ -419,9 +468,10 @@ fn read_zip<R: Read + Seek>(
         }
         let listed = Listed { name: &name, size, is_link, encrypted, packed: Some(csize) };
         let Some(role) = intake.screen(&listed, limits, report)? else { continue };
-        plan.push(Plan { index: i, name, role, size });
+        let source = intake.source(number, &name);
+        plan.push(Plan { index: i, name, role, size, source });
     }
-    let total = intake.total;
+    let total: u64 = plan.iter().map(|p| p.size).sum();
 
     // Second pass: read. The declared size is not trusted: reads are capped, at the
     // per-file limit and at one byte past the declared size, which shows an entry
@@ -440,7 +490,7 @@ fn read_zip<R: Read + Seek>(
             Ok(_) => status_of_read(bytes.len(), p.size, p.role, limits),
         };
         done += p.size;
-        finish(report, on_entry, shown, p.role, bytes, status);
+        finish(report, on_entry, shown, p.role, bytes, status, p.source);
     }
     on_progress(total, total, "");
     Ok(())
@@ -453,11 +503,12 @@ fn finish(
     role: Role,
     bytes: Vec<u8>,
     status: FileStatus,
+    source: u32,
 ) {
     let len = bytes.len() as u64;
     let (records, status) = match status {
         FileStatus::Read(l) => {
-            let taken = on_entry(Entry { name: &shown, role, bytes });
+            let taken = on_entry(Entry { name: &shown, role, bytes, source });
             // Asked whatever the outcome, so that one file's answer is never the next one's.
             let cut = crate::parse::take_cut();
             match taken {
@@ -481,6 +532,7 @@ fn read_folder(
     // Walk without following links.
     let mut stack: Vec<(PathBuf, usize)> = vec![(root.to_path_buf(), 0)];
     let mut files: Vec<(PathBuf, u64, Role)> = Vec::new();
+    let mut intake = Intake::default();
     let mut seen = 0usize;
     let mut total = 0u64;
     while let Some((dir, depth)) = stack.pop() {
@@ -531,7 +583,8 @@ fn read_folder(
             Ok(_) => status_of_read(bytes.len(), size, role, limits),
         };
         done += size;
-        finish(report, on_entry, shown, role, bytes, status);
+        let source = intake.source(0, &p.to_string_lossy());
+        finish(report, on_entry, shown, role, bytes, status, source);
     }
     on_progress(total, total, "");
     Ok(())
@@ -559,6 +612,7 @@ mod tests {
         assert_eq!(role_of("MyData/StreamingHistory_music_0.json"), Role::AccountHistory);
         assert_eq!(role_of("MyData/Playlist1.json"), Role::Playlist);
         assert_eq!(role_of("MyData/YourLibrary.json"), Role::Library);
+        assert_eq!(role_of("MyData/Marquee.json"), Role::Segments);
         assert_eq!(role_of("MyData/SearchQueries.json"), Role::Ignored);
         assert_eq!(role_of("MyData/Userdata.json"), Role::Ignored);
         assert_eq!(role_of("x/ReadMeFirst.pdf"), Role::Ignored);

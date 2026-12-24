@@ -1,4 +1,5 @@
-//! Loads an export from a zip, a folder or separate files into a [`Dataset`].
+//! Loads an export from a zip, a folder, or zips and separate files together,
+//! into a [`Dataset`].
 
 use std::path::Path;
 
@@ -96,8 +97,9 @@ impl Taker {
                 }
                 Ok(c.records)
             }
-            Role::Playlist => parse::parse_playlists(&e.bytes, b),
+            Role::Playlist => parse::parse_playlists(&e.bytes, e.source, b),
             Role::Library => parse::parse_library(&e.bytes, b),
+            Role::Segments => parse::parse_segments(&e.bytes, b),
             Role::Ignored => Ok(0),
         }
     }
@@ -135,6 +137,27 @@ impl Taker {
         ds.plays.dedup_by(|a, b| a.ts == b.ts && a.item == b.item && a.ms == b.ms && a.kind == b.kind && a.flags == b.flags);
         report.duplicates_removed = (before - ds.plays.len()) as u32;
 
+        // Two exports opened together can both hold the same playlist, as it was
+        // on two different days. The export where it changed last keeps it (the
+        // one with more tracks, between equals), and the other's is left out.
+        // Playlists of one export are never merged: two can share a name.
+        let mut newest: std::collections::BTreeMap<(&str, u32), (&str, usize)> = Default::default();
+        for p in &ds.playlists {
+            let e = newest.entry((&p.name, p.source)).or_default();
+            *e = (*e).max((&p.last_modified, p.tracks.len()));
+        }
+        let mut keeper: std::collections::HashMap<String, (u32, (&str, usize))> = Default::default();
+        for ((name, source), state) in &newest {
+            // In the order of the sources: between equals the first one stays.
+            if keeper.get(*name).is_none_or(|(_, best)| state > best) {
+                keeper.insert(name.to_string(), (*source, *state));
+            }
+        }
+        let keeper: std::collections::HashMap<String, u32> = keeper.into_iter().map(|(name, (source, _))| (name, source)).collect();
+        let before = ds.playlists.len();
+        ds.playlists.retain(|p| keeper.get(&p.name).is_none_or(|source| *source == p.source));
+        report.playlists_merged = (before - ds.playlists.len()) as u32;
+
         report.zero_ms = ds.plays.iter().filter(|p| p.ms == 0).count() as u32;
         report.no_content = ds.plays.iter().filter(|p| p.kind == Kind::Unknown).count() as u32;
         ds.playlists.sort_by_key(|p| p.name.to_lowercase());
@@ -156,13 +179,15 @@ fn load_from(source: Source<'_>, limits: &Limits, on_progress: &mut dyn FnMut(Pr
     taker.finish(report)
 }
 
-/// An export loaded from separate files instead of a zip: the folder a zip
-/// unpacks to, as a browser hands it over. The same checks, limits and merging
-/// as a zip, since both go through `archive`'s intake and the same parser.
+/// An export loaded piece by piece, as a browser hands it over: zips, and the
+/// files of the folders zips unpack to. All of it becomes one dataset, so the
+/// account data and the extended history, which Spotify sends apart, can be
+/// opened together. The same checks, limits and merging as a single zip,
+/// since everything goes through `archive`'s intake and the same parser.
 ///
-/// List every file first, by path and size. Then add the contents of the ones
-/// `list` answered `true` for, and only those: the others are named in the
-/// report and their contents never come here.
+/// List every separate file first, by path and size. Then add each zip, and
+/// the contents of the files `list` answered `true` for, and only those: the
+/// others are named in the report and their contents never come here.
 pub struct Files {
     set: archive::FileSet,
     taker: Taker,
@@ -189,6 +214,12 @@ impl Files {
     pub fn add(&mut self, path: &str, bytes: Vec<u8>) -> Result<(), LoadError> {
         let taker = &mut self.taker;
         self.set.add(path, bytes, &mut self.report, &mut |e| taker.take(e)).map_err(LoadError::Archive)
+    }
+
+    /// A whole zip, read as part of this export.
+    pub fn add_zip(&mut self, bytes: &[u8]) -> Result<(), LoadError> {
+        let taker = &mut self.taker;
+        self.set.add_zip(bytes, &mut self.report, &mut |e| taker.take(e)).map_err(LoadError::Archive)
     }
 
     pub fn finish(mut self) -> Result<Dataset, LoadError> {

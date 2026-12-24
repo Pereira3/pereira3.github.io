@@ -205,6 +205,22 @@
 	min-width: 0;
 }
 
+/* "Add a zip", "Add a folder" and "Close export", side by side, wrapping under each
+   other on a narrow screen. */
+.headerActions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 0.5rem;
+}
+
+/* What adding the other zip Spotify sent would show. */
+.otherHalf {
+	margin: 0.25rem 0 0;
+	font-size: 0.875rem;
+	color: var(--text-muted);
+}
+
 /* Scrolled to when the export opens: clear of the phone's top bar, which stays put. */
 .exportTitle {
 	font-size: 0.8125rem;

@@ -1,15 +1,16 @@
 //! Spotify Stats for the website: the stats engine as a WebAssembly module.
 //!
-//! The page hands over the bytes of the zip the visitor picked, or the files
-//! of the folder it unpacks to, and gets JSON back. The module has no way to
+//! The page hands over the bytes of the zip the visitor picked, or the zips
+//! and the files of the folders they picked together, and gets JSON back. The module has no way to
 //! reach the network, storage or the page: it imports nothing from the browser
 //! but the glue for strings and errors. It cannot read a file by itself
 //! either: the page reads, and only what this module asks for.
 //!
 //! - `load(bytes)` reads the zip from memory and keeps the parsed export.
-//! - `begin_files()`, `list_file(path, size)` for every file, `add_file(path,
-//!   bytes)` for each one `list_file` answered `true` for, `finish_files()`:
-//!   the same for an unpacked export.
+//! - `begin_files()`, `list_file(path, size)` for every file, `add_zip(bytes)`
+//!   for each zip, `add_file(path, bytes)` for each file `list_file` answered
+//!   `true` for, `finish_files()`: the same for an unpacked export, or for
+//!   several zips and folders read as one export.
 //! - `report(filter)` answers with everything the views show.
 //! - `clear()` drops the export, and a folder that was on its way in.
 
@@ -97,6 +98,13 @@ mod bindings {
     #[wasm_bindgen]
     pub fn add_file(path: &str, bytes: Vec<u8>) -> Result<(), JsError> {
         folder_step(|folder| folder.add(path, bytes))
+    }
+
+    /// A whole zip, read as part of the export being handed over. A zip that
+    /// can't be read ends the load.
+    #[wasm_bindgen]
+    pub fn add_zip(bytes: &[u8]) -> Result<(), JsError> {
+        folder_step(|folder| folder.add_zip(bytes))
     }
 
     /// Ends the folder and answers with the same JSON summary as `load`.

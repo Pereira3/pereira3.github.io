@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ComponentType } from "react";
 import { X } from "lucide-react";
+import { AddData } from "@/projects/SpotifyStats/AddData";
 import {
 	EngineCrashed,
 	ExportClosed,
@@ -8,6 +9,7 @@ import {
 	localTimeZone,
 } from "@/projects/SpotifyStats/engine";
 import { count, date, reason } from "@/projects/SpotifyStats/format";
+import type { Picked } from "@/projects/SpotifyStats/pick";
 import type {
 	Content,
 	Period,
@@ -61,13 +63,30 @@ function isWholeDay(day: string): boolean {
 
 type DashboardProps = {
 	summary: Summary;
+	// Why what the visitor tried to add to this export wasn't, in words for them.
+	problem?: string;
+	// More of the visitor's data, to open together with this export.
+	onAdd: (picked: Picked) => void;
 	onClose: () => void;
+};
+
+// What an export of one kind is missing, and gets when the other is added.
+const OTHER_HALF: Partial<Record<Summary["kind"], string>> = {
+	extended:
+		"Spotify sends your account data apart: add it to see your playlists and library too.",
+	account:
+		"Spotify sends your extended streaming history apart: add it to see every year, with skips, devices and countries.",
 };
 
 // An open export: what it covers, the period and content choices, the eighteen views
 // and the one being shown. Only the shown view's figures are asked of the engine, and
 // while new ones are on their way the ones on screen stay.
-export function Dashboard({ summary, onClose }: DashboardProps) {
+export function Dashboard({
+	summary,
+	problem: addProblem,
+	onAdd,
+	onClose,
+}: DashboardProps) {
 	const id = useId();
 	const heading = useRef<HTMLHeadingElement>(null);
 	const viewTitle = useRef<HTMLHeadingElement>(null);
@@ -226,6 +245,13 @@ export function Dashboard({ summary, onClose }: DashboardProps) {
 		: null;
 	const data = shown?.report[shown.view];
 
+	// Account data with playlists but no streams of its own leaves the export's
+	// kind "extended": the playlists are there, so there is nothing to suggest.
+	const otherHalf =
+		summary.kind === "extended" && summary.hasLibrary
+			? undefined
+			: OTHER_HALF[summary.kind];
+
 	return (
 		<div className={styles.dashboard}>
 			<header className={styles.header}>
@@ -248,16 +274,30 @@ export function Dashboard({ summary, onClose }: DashboardProps) {
 							<li key={fact}>{fact}</li>
 						))}
 					</ul>
+					{otherHalf && (
+						<p className={styles.otherHalf}>{otherHalf}</p>
+					)}
 				</div>
-				<button
-					type="button"
-					className={styles.secondary}
-					onClick={onClose}
-				>
-					<X size={16} aria-hidden="true" />
-					Close export
-				</button>
+				<div className={styles.headerActions}>
+					<AddData onAdd={onAdd} />
+					<button
+						type="button"
+						className={styles.secondary}
+						onClick={onClose}
+					>
+						<X size={16} aria-hidden="true" />
+						Close export
+					</button>
+				</div>
 			</header>
+
+			{addProblem && (
+				<p className={styles.problem} role="alert">
+					{/* The message may quote the export: it's shown as plain text. */}
+					<strong>{addProblem}</strong> Nothing was added: your export
+					is open as it was.
+				</p>
+			)}
 
 			<div className={styles.filters}>
 				<p className={styles.field}>

@@ -35,7 +35,7 @@ export const integratedProjects: Record<string, IntegratedProject> = {
 		description:
 			"See everything your Spotify data export says about your listening: hours, artists, tracks, habits by hour and season, skips, devices, countries and more.",
 		madeWithAi: true,
-		note: "Your export stays on your device: this page reads it in your browser's memory and never uploads or saves it; closing or reloading the page clears it. While reading, IP addresses, your user name and your browser details are skipped and never kept or shown. Search history, account details and payments are never opened; the Your data view lists the names of the files in your export, never their contents. Nothing from the export is run, and its text is shown as plain text.",
+		note: "Your export stays on your device: this page reads it in your browser's memory and never uploads or saves it; closing or reloading the page clears it. While reading, IP addresses, your user name and your browser details are skipped and never kept or shown. Search history, messages, account details and payments are never opened; the Your data view lists the names of the files in your export, never their contents. Nothing from the export is run, and its text is shown as plain text.",
 	},
 	news: {
 		component: lazyNamed(() => import("@/projects/News/News"), "News"),

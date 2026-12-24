@@ -2,10 +2,10 @@
 
 use std::path::PathBuf;
 
-use spotify_stats_core::archive::Limits;
+use spotify_stats_core::archive::{self, ArchiveError, Limits};
 use spotify_stats_core::load::{load_bytes_with_limits, load_with_limits, LoadError};
 use spotify_stats_core::stats::{self, Content, Filter};
-use spotify_stats_core::{flag, load_path, FileStatus};
+use spotify_stats_core::{flag, load_path, FileStatus, MonthChanges};
 use spotify_stats_fixtures as fx;
 
 fn tmp(name: &str) -> PathBuf {
@@ -294,7 +294,10 @@ fn contents_are_asked_for_only_where_they_are_used() {
     let (ds, asked) = load_files(&files, Limits::default());
     let ds = ds.unwrap();
     // Search queries, account details, payments, inferences, and every unsafe path: never asked for.
-    assert_eq!(asked, ["Spotify Account Data/StreamingHistory_music_0.json", "Spotify Account Data/Playlist1.json", "Spotify Account Data/YourLibrary.json", "ok/Streaming_History_Audio_4.json"]);
+    assert_eq!(
+        asked,
+        ["Spotify Account Data/StreamingHistory_music_0.json", "Spotify Account Data/Playlist1.json", "Spotify Account Data/YourLibrary.json", "Spotify Account Data/Marquee.json", "ok/Streaming_History_Audio_4.json"]
+    );
     assert_eq!(ds.plays.len(), 50);
     assert_eq!(ds.report.files.iter().filter(|f| matches!(f.status, FileStatus::Rejected(_))).count(), 3);
     assert_eq!(ds.report.files.iter().filter(|f| matches!(f.status, FileStatus::Ignored(_))).count(), 5);
@@ -465,4 +468,122 @@ fn copies_that_differ_only_in_a_flag_are_still_found() {
     let ds = load(&files, "copies.zip").unwrap();
     assert_eq!(ds.plays.len(), 2);
     assert_eq!(ds.report.duplicates_removed, 2);
+}
+
+/// A set with these zips read into it, and then these separate files.
+fn load_together(zips: &[&[(String, Vec<u8>)]], files: &[(String, Vec<u8>)], limits: Limits) -> Result<spotify_stats_core::Dataset, LoadError> {
+    let mut set = spotify_stats_core::Files::with_limits(limits);
+    let mut wanted = Vec::new();
+    for (path, bytes) in files {
+        if set.list(path, bytes.len() as u64)? {
+            wanted.push((path, bytes));
+        }
+    }
+    for zip in zips {
+        set.add_zip(&fx::zip_bytes(zip).unwrap())?;
+    }
+    for (path, bytes) in wanted {
+        set.add(path, bytes.clone())?;
+    }
+    set.finish()
+}
+
+/// Spotify sends the account data and the extended history apart. Opened
+/// together, as two zips or as a zip and a folder, they are the one export a
+/// zip holding both would be.
+#[test]
+fn zips_and_files_read_together_are_one_export() {
+    let (extended, account) = (fx::export_files(true, false, 300), fx::export_files(false, true, 300));
+    let whole = spotify_stats_core::load_bytes(&fx::zip_bytes(&fx::export_files(true, true, 300)).unwrap(), &mut |_| {}).unwrap();
+    let two_zips = load_together(&[&extended, &account], &[], Limits::default()).unwrap();
+    let zip_and_folder = load_together(&[&extended], &account, Limits::default()).unwrap();
+    let folder_and_zip = load_together(&[&account], &extended, Limits::default()).unwrap();
+    for ds in [&two_zips, &zip_and_folder, &folder_and_zip] {
+        assert!(ds.has_extended && ds.has_account);
+        assert_eq!(ds.plays.len(), whole.plays.len());
+        assert_eq!(ds.plays.iter().map(|p| p.ms as u64).sum::<u64>(), whole.plays.iter().map(|p| p.ms as u64).sum::<u64>());
+        assert_eq!((ds.items.len(), ds.groups.len(), ds.albums.len()), (whole.items.len(), whole.groups.len(), whole.albums.len()));
+        assert_eq!((ds.playlists.len(), ds.library.tracks.len(), ds.segments.len()), (1, 2, 4));
+        assert_eq!(ds.report.entries_total, whole.report.entries_total);
+        assert_eq!(ds.report.files.len(), whole.report.files.len());
+        assert_eq!((ds.report.account_overlap_dropped, ds.report.playlists_merged), (whole.report.account_overlap_dropped, 0));
+    }
+}
+
+#[test]
+fn the_same_playlist_from_two_exports_is_kept_once() {
+    let account = fx::export_files(false, true, 100);
+    let once = load_together(&[&account], &[], Limits::default()).unwrap();
+
+    // The same export twice: every stream is a duplicate, and the playlist is one.
+    let twice = load_together(&[&account, &account], &[], Limits::default()).unwrap();
+    assert_eq!(twice.plays.len(), once.plays.len());
+    assert_eq!((twice.playlists.len(), twice.report.playlists_merged), (1, 1));
+
+    // An older export, where the playlist was shorter: the newer one is kept,
+    // whichever is read first.
+    let older_playlist = r#"{"playlists":[{"name":"Fake playlist","lastModifiedDate":"2020-12-01","items":[{"track":{"trackName":"Song 3-0","artistName":"Artist 03","albumName":"Album 3-0"},"addedDate":"2020-11-01"}]}]}"#;
+    let older: Vec<(String, Vec<u8>)> = account.iter().map(|(path, bytes)| (path.clone(), if path.ends_with("Playlist1.json") { older_playlist.as_bytes().to_vec() } else { bytes.clone() })).collect();
+    for zips in [[&older, &account], [&account, &older]] {
+        let ds = load_together(&[zips[0], zips[1]], &[], Limits::default()).unwrap();
+        assert_eq!((ds.playlists.len(), ds.playlists[0].tracks.len(), ds.playlists[0].last_modified.as_str()), (1, 6, "2021-02-01"));
+        assert_eq!(ds.report.playlists_merged, 1);
+    }
+    // The same two as a folder each: the folders tell them apart.
+    let in_folder = |name: &str, files: &[(String, Vec<u8>)]| files.iter().map(|(path, bytes)| (format!("{name}/{path}"), bytes.clone())).collect::<Vec<_>>();
+    let ds = load_together(&[], &[in_folder("a", &older), in_folder("b", &account)].concat(), Limits::default()).unwrap();
+    assert_eq!((ds.playlists.len(), ds.playlists[0].tracks.len(), ds.report.playlists_merged), (1, 6, 1));
+
+    // Two playlists of one export can share a name, in one file or in two: both stay.
+    let twin = r#"{"playlists":[{"name":"Twin","lastModifiedDate":"2021-01-01","items":[]},{"name":"Twin","lastModifiedDate":"2021-03-01","items":[]}]}"#.as_bytes().to_vec();
+    let mut twins = account.clone();
+    twins.push(("Spotify Account Data/Playlist2.json".to_string(), twin.clone()));
+    twins.push(("Spotify Account Data/Playlist3.json".to_string(), twin));
+    let ds = load_together(&[&twins], &[], Limits::default()).unwrap();
+    assert_eq!((ds.playlists.len(), ds.report.playlists_merged), (5, 0));
+}
+
+#[test]
+fn zips_read_together_share_the_limits() {
+    let (extended, account) = (fx::export_files(true, false, 50), fx::export_files(false, true, 50));
+    // The files are counted across the zips.
+    let limits = Limits { max_entries: extended.len() + account.len() - 1, ..Limits::default() };
+    assert!(matches!(load_together(&[&extended, &account], &[], limits), Err(LoadError::Archive(ArchiveError::TooManyEntries(_)))));
+    assert!(matches!(load_together(&[&extended], &account, limits), Err(LoadError::Archive(ArchiveError::TooManyEntries(_)))));
+    // And their sizes are added up across them.
+    let size = |files: &[(String, Vec<u8>)]| files.iter().filter(|(path, _)| archive::role_of(path) != archive::Role::Ignored).map(|(_, bytes)| bytes.len() as u64).sum::<u64>();
+    let limits = Limits { max_total_bytes: size(&extended) + size(&account) - 1, ..Limits::default() };
+    assert!(matches!(load_together(&[&extended, &account], &[], limits), Err(LoadError::Archive(ArchiveError::TooLarge(_)))));
+    assert!(load_together(&[&extended, &account], &[], Limits { max_total_bytes: size(&extended) + size(&account), ..Limits::default() }).is_ok());
+    // Something that isn't a zip ends the load.
+    let mut set = spotify_stats_core::Files::default();
+    assert!(matches!(set.add_zip(b"SECRET, and not a zip"), Err(LoadError::Archive(ArchiveError::NotAZip(_)))));
+}
+
+#[test]
+fn playlist_history_and_listener_segments_are_read() {
+    let ds = load_together(&[&fx::export_files(false, true, 50)], &[], Limits::default()).unwrap();
+    let p = &ds.playlists[0];
+    assert_eq!((p.description.as_str(), p.followers), ("A fake description", 2));
+    assert_eq!(p.changes, [MonthChanges { month: 2021 * 12, added: 4, removed: 0 }, MonthChanges { month: 2021 * 12 + 1, added: 3, removed: 1 }]);
+    assert_eq!(ds.segment_names, ["Super Listeners", "Light listeners", "Previously Active Listeners"]);
+    assert_eq!(ds.segments.iter().map(|(artist, segment)| (artist.as_str(), *segment)).collect::<Vec<_>>(), [("Artist 01", 0), ("Artist 02", 1), ("Artist 03", 1), ("Nobody", 2)]);
+
+    // Whatever sits where a history or a segment should be, the file still reads.
+    let odd = vec![
+        ("Streaming_History_Audio_0.json".to_string(), fx::extended_json(1, 20, fx::T2020).into_bytes()),
+        ("Playlist1.json".to_string(), br#"{"playlists":[{"name":"A","history":null},{"name":"A2","history":"x"},{"name":"A3","history":{"a":[1]}},{"name":"B","history":[{},3,"x",[1],{"timestamp":7,"operations":null},{"timestamp":"2021-05-01T00:00Z","operations":[{"kind":"add","items":null},{"kind":"add"},{"kind":"remove","items":[1,"x",{},{"track":{}},{"track":null},{"episode":{"episodeName":"e"}},{"localTrack":{}}]},{"kind":"add","items":[[],[],{"track":{"trackName":"t"}},{"track":{}}]},7]},{"timestamp":"never","operations":[{"kind":"add","items":[1]}]}]},{"name":"C","numberOfFollowers":-4,"description":{"x":1}}]}"#.to_vec()),
+        ("Marquee.json".to_string(), br#"[{"artistName":"A"},{"segment":"S"},{"artistName":7,"segment":"S"},{"artistName":"B","segment":"S"},{"artistName":"b","segment":"T"},{"artistName":"B","segment":"S"},7,null,{}]"#.to_vec()),
+    ];
+    let ds = load_together(&[&odd], &[], Limits::default()).unwrap();
+    assert_eq!(ds.playlists.iter().map(|p| p.changes.clone()).collect::<Vec<_>>(), [vec![], vec![], vec![], vec![MonthChanges { month: 2021 * 12 + 4, added: 2, removed: 1 }], vec![]]);
+    assert_eq!((ds.playlists[4].followers, ds.playlists[4].description.as_str()), (0, ""));
+    // An artist listed again, in whatever capitals, is in the list once.
+    assert_eq!((ds.segments.clone(), ds.segment_names.len()), (vec![("B".to_string(), 0)], 1));
+    // More segment names than Spotify has: the file is read in part, and says so.
+    let many: Vec<String> = (0..40).map(|n| format!(r#"{{"artistName":"A{n}","segment":"S{n}"}}"#)).collect();
+    let many = vec![odd[0].clone(), ("Marquee.json".to_string(), format!("[{}]", many.join(",")).into_bytes())];
+    let ds = load_together(&[&many], &[], Limits::default()).unwrap();
+    assert_eq!((ds.segment_names.len(), ds.segments.len()), (32, 32));
+    assert!(ds.report.files.iter().any(|f| matches!(f.status, FileStatus::Read(label) if label.contains("read in part"))));
 }

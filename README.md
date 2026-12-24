@@ -158,9 +158,13 @@ npm run dev            # or: npm run build
 Privacy: the export never leaves the visitor's device. It is read in the page's
 memory by the engine, which can't reach the network; nothing is uploaded or
 saved in the browser, and closing the export or the page forgets it. IP addresses, the
-user name and browser details are skipped while reading, files such as search history and
-payments are never opened (in a folder, the page reads only the files the engine asks
-for by name), and text from the export is only ever shown as plain text.
+user name and browser details are skipped while reading, files such as search history,
+messages and payments are never opened (in a folder, the page reads only the files the
+engine asks for by name), and text from the export is only ever shown as plain text.
+Spotify sends the account data and the extended streaming history as separate zips: the
+page opens several zips and folders together as one export, and more can be added to an
+open one (the page keeps the browser's handles to the picked files in memory for that,
+never their contents).
 Test only with fake exports from `spotify-stats/crates/fixtures`, never a real one (see
 [spotify-stats/CLAUDE.md](spotify-stats/CLAUDE.md)).
 
